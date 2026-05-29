@@ -97,9 +97,8 @@ Note: `GATEWAY_FIRESTORE_*` env vars were removed in **v2.12.0**.
 The gateway no longer carries a Firestore subscription subsystem.
 See [Subscriptions](subscriptions) for the historical reference.
 
-Postgres password, NATS password, and Firestore credentials
-come from k8s Secrets mounted as env or files, not from the
-ConfigMap.
+Postgres password and NATS password come from k8s Secrets
+mounted as env, not from the ConfigMap.
 
 ## What does not go in env
 
@@ -113,8 +112,8 @@ For pushback discipline (per
 - OAuth client secrets used by playbook steps — keychain.
 
 The gateway's env only carries the gateway's own runtime
-credentials (Postgres, NATS, Firestore service account) and
-the public Auth0 tenant identifiers.
+credentials (Postgres, NATS) and the public Auth0 tenant
+identifiers.
 
 ## Related
 

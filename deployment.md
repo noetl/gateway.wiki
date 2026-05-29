@@ -19,9 +19,11 @@ The release binary lands at `target/release/noetl-gateway`.
 
 ### Container image
 
-A multi-stage `Dockerfile` is at the repo root. Bundles the
-Rust release binary plus the Python Firestore listener sidecar
-(`requirements-firestore.txt`).
+A multi-stage `Dockerfile` is at the repo root.  Build stage
+runs `cargo build --release` against alpine+rust; runtime stage
+copies the resulting binary onto an alpine base with
+`libgcc + libxslt + ca-certificates + openssl`.  Image size
+is around 100 MB.
 
 ```bash
 docker build -t noetl-gateway:<tag> .
@@ -30,6 +32,15 @@ docker push <registry>/noetl-gateway:<tag>
 
 The image is the primary distribution channel for the gateway.
 GKE deployments pin to a tag; rolling forward is a tag bump.
+
+> **History note**: pre-v2.12.0 the runtime image also bundled
+> a Python virtualenv (`/opt/firestore-sidecar`) for the
+> Firestore listener referenced under
+> [Subscriptions](subscriptions).  The Firestore subsystem was
+> removed in v2.12.0 ([noetl/gateway#18](https://github.com/noetl/gateway/pull/18)
+> + [#19](https://github.com/noetl/gateway/pull/19)); the
+> resulting image is ~30 MB lighter and build time dropped from
+> ~17 min to ~5 min.
 
 ### Crate
 
@@ -45,48 +56,19 @@ their own supervision.
 
 Reference manifests live in
 [`k8s/`](https://github.com/noetl/gateway/tree/main/k8s) in
-the gateway repo. Three concerns:
+the gateway repo. Two concerns:
 
-1. **Deployment** — the gateway container, with an init/sidecar
-   pattern for the Python Firestore listener.
+1. **Deployment** — the gateway container.  Single container
+   per pod (no sidecar since v2.12.0).
 2. **Service** — typically `ClusterIP`; an Ingress or
    Cloudflare Tunnel forwards external traffic.
-3. **Secret** — the Firestore service-account JSON.
 
 These manifests are reference snapshots; the actual production
 deployment for `noetl/ops`-managed clusters is templated by
 the Helm chart at
-[`noetl/ops/automation/helm/noetl/`](https://github.com/noetl/ops/tree/main/automation/helm/noetl).
-That chart includes a gateway sub-deployment under the same
-release. The gateway's `k8s/` manifests document the
-contract; the Helm chart implements it for the GKE profile.
-
-## Firestore credential provisioning
-
-The gateway's subscription endpoint requires a Firestore
-service-account JSON mounted into the pod.
-
-```bash
-kubectl create secret generic gateway-firestore-credentials \
-  --from-file=service-account.json=<path-to-your-sa-key.json> \
-  -n gateway
-```
-
-Mount the secret in the gateway deployment at the path
-`GATEWAY_FIRESTORE_CREDENTIALS_PATH` (default
-`/var/run/secrets/firestore/service-account.json`).
-
-If the gateway pod runs under a GKE workload identity that
-already has Firestore Viewer (or appropriate finer-grained
-roles) bound to it, the credential file may not be needed —
-the Python sidecar will pick up application-default
-credentials. See the
-[secrets-and-credentials rule](https://github.com/noetl/docs/blob/main/docs/architecture/ephemeral_blueprints.md):
-already-in-place trust (workload identity) is preferred over
-re-mediating through a mounted credential.
-
-**Never commit the service-account JSON.** The repo is public;
-the credential is per-deployment.
+[`noetl/ops/automation/helm/gateway/`](https://github.com/noetl/ops/tree/main/automation/helm/gateway).
+The gateway's `k8s/` manifests document the contract; the
+Helm chart implements it for the GKE profile.
 
 ## Health checks
 
@@ -110,9 +92,7 @@ readinessProbe:
 
 The `/health` endpoint returns 200 when the gateway has:
 - a valid Postgres connection,
-- a valid NATS connection,
-- (if subscriptions are enabled) an open IPC handle to the
-  Firestore sidecar.
+- a valid NATS connection.
 
 ## Cloudflare Tunnel
 
@@ -177,16 +157,15 @@ in the ops repo.
 cargo test
 ```
 
-Runs the unit and integration tests. The v2.11.0 PR added mock-
-SSE coverage for the new subscription path; CI gates the
-build on these.
+Runs the unit and integration tests.
 
 ## Related
 
 - [Architecture](architecture) — what the gateway runtime is.
 - [Configuration](configuration) — env vars referenced by the
   manifests.
-- [Subscriptions](subscriptions) — credential and sidecar
-  details.
+- [Subscriptions](subscriptions) — historical reference for
+  the removed Firestore subscription endpoint (v2.11.0 →
+  v2.12.0).
 - [ops wiki / GKE Helm install](https://github.com/noetl/ops/wiki/automation-gcp-gke)
   — the cluster the gateway runs on.

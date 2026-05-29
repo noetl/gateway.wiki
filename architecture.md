@@ -25,16 +25,15 @@ that model.
 │   - Proxy: /noetl/* -> noetl-server              │
 │   - SSE: /events fan-out per client_id           │
 │   - Callbacks: /api/internal/callback{,async}    │
-│   - Subscriptions: /api/subscriptions/firestore  │
 │   - NATS bridge: playbook/state frames           │
 └────┬─────────────────────────────────────────────┘
-     │ HTTP /api/execute        Python sidecar
-     │ NATS subscribe              Firestore watch
-     ▼                          ▲
+     │ HTTP /api/execute
+     │ NATS subscribe
+     ▼
 ┌──────────────────────────────────────────────────┐
 │   noetl-server (FastAPI) + worker pool           │
 │   noetl-server publishes execution events on     │
-│   NATS subject prefix `playbooks.executions.`    │
+│   NATS subject prefix `noetl.events.`            │
 │   the gateway subscribes and re-emits as         │
 │   playbook/state SSE frames.                     │
 └──────────────────────────────────────────────────┘
@@ -95,8 +94,19 @@ GraphQL endpoint at `POST /graphql`. The primary mutation is
 
 ### `src/playbook_state.rs`
 NATS subscriber that listens on subjects matching
-`playbooks.executions.*.{step.exit,playbook.completed,playbook.failed}`
-(prefix from `NATS_UPDATES_SUBJECT_PREFIX`). For each frame:
+`noetl.events.*` and forwards a curated allowlist of event
+types to interested clients.  Forwarded event types
+(`FORWARDED_EVENT_TYPES`):
+
+- `step.exit`
+- `playbook.completed`
+- `playbook.failed`
+- `calendar.event.touched` *(added v2.12.0; orchestrator-side
+  signal that a calendar entry was written, so SPA clients can
+  re-read on a specific signal rather than the generic
+  `playbook.completed`)*
+
+For each forwarded frame:
 
 1. Looks up which `client_id` cares about the
    `execution_id` (the subscriber maintains a per-client
@@ -105,23 +115,28 @@ NATS subscriber that listens on subjects matching
 2. Forwards the frame as a `playbook/state` SSE event to that
    client.
 
-Added in v2.11.0. This lets the SPA-side `waitForExecution`
-move off polling onto a push model.
+Added in v2.11.0; the allowlist gained
+`calendar.event.touched` in v2.12.0.  This lets the SPA-side
+`waitForExecution` move off polling onto a push model.
 
-### `src/firestore_subscriptions.rs`
-Implements `POST /api/subscriptions/firestore` and
-`DELETE /api/subscriptions/{subscription_id}`. The gateway
-itself does not import a Firestore Admin SDK; it spawns a
-**Python sidecar process** (see `requirements-firestore.txt`)
-that watches the requested Firestore path and streams JSON
-lines back to the gateway. The gateway forwards each line as
-a `subscription/event` SSE frame to the requesting client.
+### Removed in v2.12.0: `src/firestore_subscriptions.rs`
 
-The auth check before opening a watch confirms the requested
-path is under the authenticated user's tenant (typically
-`chat_threads/<thread_id>/...`).
+The gateway used to expose `POST /api/subscriptions/firestore`
+and `DELETE /api/subscriptions/{subscription_id}` plus a Python
+sidecar (`scripts/firestore_listener.py`) that opened
+Firestore `onSnapshot` watches on the SPA's behalf.  This
+violated the gatekeeper-only boundary — the gateway was
+reaching a domain database to satisfy a client request.
 
-Added in v2.11.0. See [Subscriptions](subscriptions).
+Removed in v2.12.0 ([noetl/gateway#18](https://github.com/noetl/gateway/pull/18)
++ Dockerfile / config cleanup in
+[noetl/gateway#19](https://github.com/noetl/gateway/pull/19)).
+Live-update transport for SPA clients now goes through the
+NoETL event stream — the orchestrator emits
+`calendar.event.touched` events that the gateway forwards via
+the SSE channel (see `playbook_state.rs` above).  See
+[Subscriptions](subscriptions) for the historical reference
+page.
 
 ### `src/request_store.rs`
 NATS K/V store keyed by `request_id`. Holds the in-flight
@@ -165,17 +180,21 @@ playbook -> POST /api/internal/callback { request_id, status, data }
 SPA <- SSE: playbook/result { requestId, executionId, status, data }
 ```
 
-### Subscription to live Firestore updates
+### Calendar live-update push (post-v2.12.0)
 
 ```
-SPA -> POST /api/subscriptions/firestore { path, scope }
-SPA <- 200 { subscription_id, client_id }
-... Python sidecar opens onSnapshot on the path ...
-firestore change -> sidecar stdout JSON -> gateway
-SPA <- SSE: subscription/event { subscription_id, doc_id, data, op }
-SPA -> DELETE /api/subscriptions/{subscription_id}
-... sidecar closes the watch ...
+SPA -> POST /graphql { executePlaybook(travel/playbooks/catalog/calendar/list, ...) }
+SPA <- 200 { requestId, executionId }
+... orchestrator writes a calendar event during a chat turn ...
+worker -> emits calendar.event.touched on NATS subject noetl.events.<exec_id>.*
+playbook_state.rs receives -> ConnectionHub::send_to_client
+SPA <- SSE: playbook/state { execution_id, event_type: calendar.event.touched, ... }
+SPA: re-runs the read playbook to fetch the updated calendar list
 ```
+
+Pre-v2.12.0 the SPA went through `POST /api/subscriptions/firestore`
+and a Python sidecar that watched a Firestore collection.  See
+[Subscriptions](subscriptions) for the historical reference.
 
 ### Execution lifecycle push
 
@@ -189,8 +208,10 @@ SPA <- SSE: playbook/state { execution_id, event_type: playbook.completed, at }
 
 ## Related
 
-- [SSE events](sse-events) — full frame schema reference.
-- [Subscriptions](subscriptions) — Firestore subscription
-  endpoint and sidecar.
+- [SSE events](sse-events) — full frame schema reference,
+  including `FORWARDED_EVENT_TYPES`.
+- [Subscriptions](subscriptions) — historical reference for
+  the removed Firestore subscription endpoint (v2.11.0 →
+  v2.12.0).
 - [Configuration](configuration) — env vars.
 - [Deployment](deployment) — Docker, GKE, Helm.
