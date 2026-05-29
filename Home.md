@@ -16,8 +16,7 @@ databases itself.
 | GraphQL `executePlaybook` | [`src/graphql/`](https://github.com/noetl/gateway/tree/main/src/graphql) |
 | SSE channel at `GET /events` | [`src/sse.rs`](https://github.com/noetl/gateway/blob/main/src/sse.rs), [`src/connection_hub.rs`](https://github.com/noetl/gateway/blob/main/src/connection_hub.rs) |
 | `/api/internal/callback*` callback receiver | [`src/callbacks.rs`](https://github.com/noetl/gateway/blob/main/src/callbacks.rs) |
-| `playbook/state` NATS bridge | [`src/playbook_state.rs`](https://github.com/noetl/gateway/blob/main/src/playbook_state.rs) |
-| `POST /api/subscriptions/firestore` + Python sidecar | [`src/firestore_subscriptions.rs`](https://github.com/noetl/gateway/blob/main/src/firestore_subscriptions.rs) |
+| `playbook/state` NATS bridge + `FORWARDED_EVENT_TYPES` allowlist | [`src/playbook_state.rs`](https://github.com/noetl/gateway/blob/main/src/playbook_state.rs) |
 | `RequestStore` (NATS K/V) for in-flight requests | [`src/request_store.rs`](https://github.com/noetl/gateway/blob/main/src/request_store.rs) |
 | Proxy to noetl-server (`/noetl/*`) | [`src/proxy.rs`](https://github.com/noetl/gateway/blob/main/src/proxy.rs) |
 | Session cache | [`src/session_cache.rs`](https://github.com/noetl/gateway/blob/main/src/session_cache.rs) |
@@ -47,7 +46,7 @@ For pushback discipline:
 |---|---|
 | [Architecture](architecture) | Module map, request flow, where the gateway fits in the NoETL stack. |
 | [SSE events](sse-events) | The `GET /events` channel, all SSE frame families and their schemas. |
-| [Subscriptions](subscriptions) | `POST /api/subscriptions/firestore`, the Python Firestore sidecar, frame routing. |
+| [Subscriptions](subscriptions) | Firestore subscription subsystem (removed in v2.12.0). Historical reference. |
 | [Configuration](configuration) | Environment variables, secrets, defaults. |
 | [Deployment](deployment) | Docker image, GKE manifests, Helm chart wiring. |
 
@@ -63,7 +62,11 @@ For pushback discipline:
 
 ## Releases
 
-Latest: **v2.11.0** (2026-05-24) — SSE Firestore subscriptions
-+ `playbook/state` lifecycle frames. See
-[CHANGELOG.md](https://github.com/noetl/gateway/blob/main/CHANGELOG.md)
-and [Subscriptions](subscriptions).
+Latest: **v2.12.0** (2026-05-28) — Add `calendar.event.touched` to
+the `FORWARDED_EVENT_TYPES` SSE allowlist; remove the
+`firestore_subscriptions` subsystem (route + Python sidecar). See
+[CHANGELOG.md](https://github.com/noetl/gateway/blob/main/CHANGELOG.md),
+[SSE events](sse-events), and [Subscriptions](subscriptions).
+
+**v2.11.0** (2026-05-24) — SSE `playbook/state` lifecycle frames and
+Firestore subscription endpoint (since removed).

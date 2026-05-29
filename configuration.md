@@ -76,22 +76,6 @@ in your deployed version.
 | `GATEWAY_HEARTBEAT_INTERVAL_SECS` | `15` | How often `ping` frames are sent over `/events`. |
 | `GATEWAY_CONNECTION_TIMEOUT_SECS` | `300` | Idle timeout for an SSE connection. |
 
-## Firestore subscriptions (v2.11.0)
-
-| Var | Required | What |
-|---|---|---|
-| `GATEWAY_FIRESTORE_CREDENTIALS_PATH` | yes (for subscriptions) | Path to the Firestore service-account JSON inside the pod. Mount via a k8s Secret. |
-| `GATEWAY_FIRESTORE_PROJECT_ID` | yes (for subscriptions) | GCP project ID owning the Firestore database the subscription endpoint serves. |
-| `GATEWAY_FIRESTORE_LISTENER_CMD` | optional | Command to spawn the Firestore listener sidecar. Defaults to the bundled Python script invocation. Override for testing or for a non-default sidecar. |
-
-If `GATEWAY_FIRESTORE_CREDENTIALS_PATH` is unset, the
-subscription endpoints return 503 with a clear error rather
-than crashing on first request. Deployments that don't need
-SPA subscriptions can leave this unset.
-
-See [Subscriptions](subscriptions) for the credential
-provisioning recipe.
-
 ## Production overrides (typical)
 
 A minimal set of overrides for a GKE deployment:
@@ -105,11 +89,13 @@ NATS_URL=nats://gateway:<secret>@nats.nats.svc.cluster.local:4222
 POSTGRES_HOST=pgbouncer.postgres.svc.cluster.local
 POSTGRES_PORT=5432
 POSTGRES_DATABASE=gateway
-GATEWAY_FIRESTORE_CREDENTIALS_PATH=/var/run/secrets/firestore/service-account.json
-GATEWAY_FIRESTORE_PROJECT_ID=<your-gcp-project>
 GATEWAY_HEARTBEAT_INTERVAL_SECS=15
 AUTH_PLAYBOOK_TIMEOUT_SECS=60
 ```
+
+Note: `GATEWAY_FIRESTORE_*` env vars were removed in **v2.12.0**.
+The gateway no longer carries a Firestore subscription subsystem.
+See [Subscriptions](subscriptions) for the historical reference.
 
 Postgres password, NATS password, and Firestore credentials
 come from k8s Secrets mounted as env or files, not from the
@@ -132,8 +118,8 @@ the public Auth0 tenant identifiers.
 
 ## Related
 
-- [Deployment](deployment) — GKE / Helm wiring of these
-  vars.
-- [Subscriptions](subscriptions) — the Firestore env
-  group in context.
-- [SSE events](sse-events) — the heartbeat env in context.
+- [Deployment](deployment) — GKE / Helm wiring of these vars.
+- [SSE events](sse-events) — the heartbeat env in context, and the
+  `FORWARDED_EVENT_TYPES` allowlist (including `calendar.event.touched`).
+- [Subscriptions](subscriptions) — the `GATEWAY_FIRESTORE_*` env group
+  (removed in v2.12.0; historical reference).
