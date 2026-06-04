@@ -46,16 +46,20 @@ Constraints (enforced at startup; gateway panics on a bad shard map rather than 
 - No duplicates.
 - No holes.
 
-**Routes covered by R3a** (path-param `execution_id`):
+**Routes covered** (path-param `execution_id`, R3a):
 
 - `GET /noetl/executions/{id}` and `/noetl/executions/{id}/...` (status, cancel, finalize, events/stream)
 - `GET / POST / DELETE /noetl/vars/{execution_id}` and `/noetl/vars/{execution_id}/...`
 
-**Routes NOT covered by R3a** (fall back to `NOETL_BASE_URL`):
+**Routes covered** (body-param `execution_id`, R3a-2):
+
+- `POST /noetl/events` — gateway parses the JSON body, extracts the top-level `execution_id` field, routes to the matching shard.  Accepts both string (the noetl-server wire shape) and number encodings.
+- `POST /noetl/events/batch` — same body shape; same extraction path.
+
+**Routes NOT covered** (fall back to `NOETL_BASE_URL`):
 
 - `POST /noetl/execute` — server mints the `execution_id`; pre-routing is impossible.  The gateway forwards to the default upstream; the server's response carries the freshly-minted `execution_id` for subsequent requests.
-- `POST /noetl/events`, `POST /noetl/events/batch` — id is in the JSON body; **R3a-2** will parse it.
-- `GET /noetl/commands/{event_id}` — `event_id` is not an `execution_id`; needs a DB lookup.  R3b or later.
+- `GET /noetl/commands/{event_id}` — `event_id` is not an `execution_id`; needs a DB lookup.  **R3b** or later.
 - `POST /noetl/catalog/*`, `/noetl/credentials/*`, `/noetl/keychain/*`, `/noetl/worker/pool/*` — cluster-wide tables per the [sharding-design](https://github.com/noetl/server/wiki/sharding-design); any shard's replica answers, so the default upstream is correct.
 
 **Hash function**: `twox_hash::XxHash64` with fixed seed `0`, applied to the little-endian byte encoding of the `i64` `execution_id`.  **Wire contract**: gateway's `src/sharding.rs::shard_for` MUST produce the same output as `noetl-server`'s `src/sharding.rs::shard_for` for every input.  Both implementations pin the same `(eid, N) → shard` expected values in their unit tests.  Extracting a shared `noetl-sharding` crate to the noetl/cli workspace is a deferred follow-up (R3.5 / Phase G).
