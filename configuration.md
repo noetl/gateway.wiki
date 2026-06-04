@@ -64,6 +64,38 @@ Constraints (enforced at startup; gateway panics on a bad shard map rather than 
 
 **Hash function**: `twox_hash::XxHash64` with fixed seed `0`, applied to the little-endian byte encoding of the `i64` `execution_id`.  **Wire contract**: gateway's `src/sharding.rs::shard_for` MUST produce the same output as `noetl-server`'s `src/sharding.rs::shard_for` for every input.  Both implementations pin the same `(eid, N) → shard` expected values in their unit tests.  Extracting a shared `noetl-sharding` crate to the noetl/cli workspace is a deferred follow-up (R3.5 / Phase G).
 
+### Diagnostic endpoint (Phase F R3b-2)
+
+Added in noetl-gateway v3.2.0 ([noetl/gateway#25](https://github.com/noetl/gateway/issues/25)).  Twin of noetl-server's `GET /api/runtime/shard-info` (R3b-1).  Public, deterministic, no auth gate.
+
+```
+GET /sharding/preview?execution_id=<i64>&shard_count=<u32>
+```
+
+Computes locally via the gateway's own `shard_for()` — **NOT a proxy passthrough**.  The point of the R3b drift-guard is that both sides compute independently so the integration test (R3b-3, ops repo) can verify they agree.
+
+Response shape (mirrors the server's R3b-1 shape with `source: "noetl-gateway"`):
+
+```json
+{
+  "execution_id": 320816801799737344,
+  "shard_count": 4,
+  "shard_index": 2,
+  "source": "noetl-gateway",
+  "hash_function": "twox_hash::XxHash64",
+  "seed": 0
+}
+```
+
+Validation:
+
+- `execution_id` parses as `i64`; non-numeric → 400.
+- `shard_count` is required, range `1..=1024`; 0 or > 1024 → 400.
+
+**Wire contract**: the `shard_index` field MUST equal the noetl-server twin's response for every input.  The R3b-3 integration test in noetl/ops POSTs to both and asserts equality across a battery of `(execution_id, N)` pairs.
+
+The endpoint sits OUTSIDE the `/noetl/*` proxy catchall and OUTSIDE the auth middleware — it's a local-compute diagnostic, intentionally cheap and reachable from internal-network probes.
+
 ## NATS
 
 | Var | Default | What |
