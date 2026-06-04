@@ -20,9 +20,45 @@ groups variables by concern and explains each one.
 
 | Var | Default | What |
 |---|---|---|
-| `NOETL_BASE_URL` | `http://localhost:8082` | noetl-server HTTP base. The gateway proxies authenticated `/noetl/*` requests here and dispatches playbook executions via `/api/execute`. |
+| `NOETL_BASE_URL` | `http://localhost:8082` | noetl-server HTTP base. The gateway proxies authenticated `/noetl/*` requests here and dispatches playbook executions via `/api/execute`. **When the [shard map](#noetl-shard-map-phase-f-r3a) is empty (the default), every request goes here** — current single-replica behavior, unchanged. |
 | `NOETL_TIMEOUT_SECS` | `120` | Request timeout for outbound calls to noetl-server. |
 | `AUTH_PLAYBOOK_TIMEOUT_SECS` | `60` | How long the gateway waits for the auth0_login playbook callback before returning a timeout error. Tuned up from 12 during the 2026-05-24 incident. |
+
+### NoETL shard map (Phase F R3a)
+
+The `noetl.shards` config field is the gateway-side counterpart of [noetl-server's `ShardConfig`](https://github.com/noetl/server/wiki/sharding-design) (server v2.11.0+).  When populated, the gateway routes requests carrying an `execution_id` in the path (`/noetl/executions/{id}/...`, `/noetl/vars/{id}/...`) to the matching shard's `base_url` using `hash(execution_id) % N` consistent with the server-side `shard_for()`.  Empty by default — no behavior change from pre-R3a single-replica deployments.
+
+Configured as a TOML array in the gateway config file (not yet exposed as an env var; see [Phase F sharding design](https://github.com/noetl/server/wiki/sharding-design)):
+
+```toml
+[[noetl.shards]]
+shard_index = 0
+base_url = "http://noetl-server-0.noetl.svc.cluster.local:8082"
+
+[[noetl.shards]]
+shard_index = 1
+base_url = "http://noetl-server-1.noetl.svc.cluster.local:8082"
+```
+
+Constraints (enforced at startup; gateway panics on a bad shard map rather than silently mis-route):
+
+- Indices MUST be contiguous from `0` to `N-1`.
+- No duplicates.
+- No holes.
+
+**Routes covered by R3a** (path-param `execution_id`):
+
+- `GET /noetl/executions/{id}` and `/noetl/executions/{id}/...` (status, cancel, finalize, events/stream)
+- `GET / POST / DELETE /noetl/vars/{execution_id}` and `/noetl/vars/{execution_id}/...`
+
+**Routes NOT covered by R3a** (fall back to `NOETL_BASE_URL`):
+
+- `POST /noetl/execute` — server mints the `execution_id`; pre-routing is impossible.  The gateway forwards to the default upstream; the server's response carries the freshly-minted `execution_id` for subsequent requests.
+- `POST /noetl/events`, `POST /noetl/events/batch` — id is in the JSON body; **R3a-2** will parse it.
+- `GET /noetl/commands/{event_id}` — `event_id` is not an `execution_id`; needs a DB lookup.  R3b or later.
+- `POST /noetl/catalog/*`, `/noetl/credentials/*`, `/noetl/keychain/*`, `/noetl/worker/pool/*` — cluster-wide tables per the [sharding-design](https://github.com/noetl/server/wiki/sharding-design); any shard's replica answers, so the default upstream is correct.
+
+**Hash function**: `twox_hash::XxHash64` with fixed seed `0`, applied to the little-endian byte encoding of the `i64` `execution_id`.  **Wire contract**: gateway's `src/sharding.rs::shard_for` MUST produce the same output as `noetl-server`'s `src/sharding.rs::shard_for` for every input.  Both implementations pin the same `(eid, N) → shard` expected values in their unit tests.  Extracting a shared `noetl-sharding` crate to the noetl/cli workspace is a deferred follow-up (R3.5 / Phase G).
 
 ## NATS
 
