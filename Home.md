@@ -16,6 +16,7 @@ databases itself.
 | GraphQL `executePlaybook` | [`src/graphql/`](https://github.com/noetl/gateway/tree/main/src/graphql) |
 | SSE channel at `GET /events` | [`src/sse.rs`](https://github.com/noetl/gateway/blob/main/src/sse.rs), [`src/connection_hub.rs`](https://github.com/noetl/gateway/blob/main/src/connection_hub.rs) |
 | `/api/internal/callback*` callback receiver | [`src/callbacks.rs`](https://github.com/noetl/gateway/blob/main/src/callbacks.rs) |
+| [Push ingress](push-ingress) `POST /ingress/{listener}` (webhook / Pub-Sub push: verify → forward) | [`src/ingress/`](https://github.com/noetl/gateway/tree/main/src/ingress) |
 | `playbook/state` NATS bridge + `FORWARDED_EVENT_TYPES` allowlist | [`src/playbook_state.rs`](https://github.com/noetl/gateway/blob/main/src/playbook_state.rs) |
 | `RequestStore` (NATS K/V) for in-flight requests | [`src/request_store.rs`](https://github.com/noetl/gateway/blob/main/src/request_store.rs) |
 | Proxy to noetl-server (`/noetl/*`) | [`src/proxy.rs`](https://github.com/noetl/gateway/blob/main/src/proxy.rs) |

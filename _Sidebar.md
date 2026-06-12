@@ -6,6 +6,7 @@
 **Surfaces**
 
 - [SSE events](sse-events)
+- [Push ingress](push-ingress)
 - [Subscriptions](subscriptions)
 
 **Operations**
