@@ -57,6 +57,24 @@ The verifiers live in
 Negative paths are unit-tested: bad signature, expired token, wrong
 audience, wrong service-account, unknown `kid`, tampered body.
 
+### Live OIDC validation against Google's real JWKS
+
+The `pubsub_oidc` positive signature path is validated **live against
+Google's real signing keys** (noetl/ai-meta#91) — not just the
+self-minted RSA key the unit tests use. The `#[ignore]`d
+`oidc_live_google_token_against_real_jwks` test fetches the live JWKS
+(`https://www.googleapis.com/oauth2/v3/certs`) via the gateway's own
+`fetch_google_jwks` and validates a genuinely Google-signed OIDC token:
+valid (correct aud + SA) → verified; wrong audience →
+`oidc_wrong_audience`; wrong SA → `oidc_wrong_sa`; tampered signature →
+`oidc_bad_signature`. The token is minted out-of-band by impersonating a
+Google service account with a custom audience + `--include-email`, so it
+carries the exact claims a Pub/Sub push subscription sends. Reproduce
+with `noetl/e2e scripts/live_validate_oidc_verify.sh`. A full HTTP run
+(gateway → kind server, real token to `/ingress/{listener}`) confirmed
+one execution dispatched on a valid token and zero on the tampered /
+wrong-aud / missing-token deliveries.
+
 ## Header directives (auth-gated)
 
 After verification the gateway runs the same allowlist-based directive
