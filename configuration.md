@@ -1,5 +1,31 @@
 # Configuration
 
+> **NATS is fully removed from the gateway (2026-08-01).**
+> There is no NATS client, callback listener or KV. Both stores are on the
+> **EHDB KV** face and the lifecycle feed is the **EHDB SSE** face:
+>
+> - `NOETL_KV_ADDR` — the events writer's KV face (`:9107`). Backs the session
+>   cache **and** the request store.
+> - `NOETL_EVENT_FEED_ADDR` — the events writer's SSE face (`:9105`).
+>
+> **Both are required.** An empty value is a **startup error**, not a fallback —
+> there is nothing left to fall back to, and a gateway that starts without them
+> serves an SPA that silently receives nothing. The request store routes *every*
+> SSE message.
+>
+> The `NatsConfig` block was **renamed `KvConfig`**: its bucket names and TTLs
+> were always EHDB KV settings, not NATS ones. Env overrides moved with it
+> (`NATS_SESSION_BUCKET` → `NOETL_KV_SESSION_BUCKET`, etc.); defaults are
+> unchanged. The `noetl.callbacks.>` subject is gone — callbacks deliver over
+> `POST /api/internal/callback`
+> ([noetl/ai-meta#213](https://github.com/noetl/ai-meta/issues/213)).
+>
+> Recovery path: the DR IaC in
+> [`playbooks/211-t3-events-migration/nats-dr/`](https://github.com/noetl/ai-meta/tree/main/playbooks/211-t3-events-migration/nats-dr).
+> See [noetl/ai-meta#212](https://github.com/noetl/ai-meta/issues/212) and
+> [#220](https://github.com/noetl/ai-meta/issues/220).
+
+
 Environment variables and runtime configuration for
 `noetl-gateway`. The
 [`env.example`](https://github.com/noetl/gateway/blob/main/env.example)
@@ -96,17 +122,25 @@ Validation:
 
 The endpoint sits OUTSIDE the `/noetl/*` proxy catchall and OUTSIDE the auth middleware — it's a local-compute diagnostic, intentionally cheap and reachable from internal-network probes.
 
-## NATS
+## EHDB KV + events feed
 
-| Var | Default | What |
-|---|---|---|
-| `NATS_URL` | `nats://localhost:4222` | NATS connection URL for `RequestStore` (K/V) and the `playbook/state` subscriber. |
-| `NATS_UPDATES_SUBJECT_PREFIX` | `playbooks.executions.` | Prefix the gateway subscribes to for execution lifecycle events. The full subject pattern is `<prefix><execution_id>.*`. |
+| Variable | Default | Notes |
+| :-- | :-- | :-- |
+| `NOETL_KV_ADDR` | — | **Required.** The events writer's KV face (e.g. `noetl-cmdbus-writer-0.noetl.svc.cluster.local:9107`). Backs the session cache and the request store. Empty → **startup error**. |
+| `NOETL_EVENT_FEED_ADDR` | — | **Required.** The events writer's SSE face (`…:9105`), the execution-lifecycle source. Empty → **startup error**. |
+| `NOETL_KV_SESSION_BUCKET` | `sessions` | Logical bucket for the session cache (was `NATS_SESSION_BUCKET`). |
+| `NOETL_KV_SESSION_TTL_SECS` | `300` | Session cache TTL (was `NATS_SESSION_CACHE_TTL_SECS`). |
+| `NOETL_KV_REQUEST_BUCKET` | `requests` | Logical bucket for the request store (was `NATS_REQUEST_BUCKET`). |
+| `NOETL_KV_REQUEST_TTL_SECS` | `1800` | Request TTL (was `NATS_REQUEST_TTL_SECS`). |
+| `NOETL_KV_CALLBACK_ID_PREFIX` | `noetl.callbacks` | The in-process callback registry's id namespace. No longer a subject — nothing subscribes. |
 
-The NATS credential, if used, is a platform-runtime
-credential — same classification as `POSTGRES_PASSWORD` below.
-Bind via the gateway pod's k8s Secret, not via the NoETL
-keychain.
+The two stores fail **differently on purpose**. The request store's `put`
+propagates its error and its address is probed at startup, because a lost
+request is a lost SSE route. The session cache only warns on a failed write —
+it falls through to the authoritative Postgres lookup — but `invalidate`
+propagates, because a stale cached session outliving its logout is a security
+problem, not a performance one.
+
 
 ## Database (gateway's own state)
 
@@ -157,7 +191,6 @@ LOG_FORMAT=json
 LOG_LEVEL=info
 ROUTER_PORT=8080
 NOETL_BASE_URL=http://noetl.noetl.svc.cluster.local:8082
-NATS_URL=nats://gateway:<secret>@nats.nats.svc.cluster.local:4222
 POSTGRES_HOST=pgbouncer.postgres.svc.cluster.local
 POSTGRES_PORT=5432
 POSTGRES_DATABASE=gateway
@@ -169,7 +202,7 @@ Note: `GATEWAY_FIRESTORE_*` env vars were removed in **v2.12.0**.
 The gateway no longer carries a Firestore subscription subsystem.
 See [Subscriptions](subscriptions) for the historical reference.
 
-Postgres password and NATS password come from k8s Secrets
+Postgres password comes from a k8s Secret
 mounted as env, not from the ConfigMap.
 
 ## What does not go in env
@@ -184,7 +217,7 @@ For pushback discipline (per
 - OAuth client secrets used by playbook steps — keychain.
 
 The gateway's env only carries the gateway's own runtime
-credentials (Postgres, NATS) and the public Auth0 tenant
+credentials (Postgres) and the public Auth0 tenant
 identifiers.
 
 ## Related

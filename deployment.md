@@ -1,5 +1,31 @@
 # Deployment
 
+> **NATS is fully removed from the gateway (2026-08-01).**
+> There is no NATS client, callback listener or KV. Both stores are on the
+> **EHDB KV** face and the lifecycle feed is the **EHDB SSE** face:
+>
+> - `NOETL_KV_ADDR` — the events writer's KV face (`:9107`). Backs the session
+>   cache **and** the request store.
+> - `NOETL_EVENT_FEED_ADDR` — the events writer's SSE face (`:9105`).
+>
+> **Both are required.** An empty value is a **startup error**, not a fallback —
+> there is nothing left to fall back to, and a gateway that starts without them
+> serves an SPA that silently receives nothing. The request store routes *every*
+> SSE message.
+>
+> The `NatsConfig` block was **renamed `KvConfig`**: its bucket names and TTLs
+> were always EHDB KV settings, not NATS ones. Env overrides moved with it
+> (`NATS_SESSION_BUCKET` → `NOETL_KV_SESSION_BUCKET`, etc.); defaults are
+> unchanged. The `noetl.callbacks.>` subject is gone — callbacks deliver over
+> `POST /api/internal/callback`
+> ([noetl/ai-meta#213](https://github.com/noetl/ai-meta/issues/213)).
+>
+> Recovery path: the DR IaC in
+> [`playbooks/211-t3-events-migration/nats-dr/`](https://github.com/noetl/ai-meta/tree/main/playbooks/211-t3-events-migration/nats-dr).
+> See [noetl/ai-meta#212](https://github.com/noetl/ai-meta/issues/212) and
+> [#220](https://github.com/noetl/ai-meta/issues/220).
+
+
 How `noetl-gateway` is built, packaged, and deployed.
 
 The production target is GKE behind a Cloudflare Tunnel at
