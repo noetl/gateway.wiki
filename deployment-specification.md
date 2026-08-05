@@ -139,9 +139,37 @@ used by the server-dispatched `auth0_login` playbook.
 
 ## Observability
 
-⚠ The gateway exposes **no Prometheus endpoint** and is covered by **no
-PodMonitoring**. Namespace `gateway` has no scrape configuration at all. Its
-only signal is the log.
+⚠ The gateway **is** covered by **no PodMonitoring** — namespace `gateway` has
+no scrape configuration at all (verified 2026-08-05: `kubectl -n gateway get
+podmonitoring` → no resources). Until that is applied, the log is its only
+signal in practice.
+
+The gateway **does** expose a Prometheus endpoint, at `GET /metrics` on the
+serving port (`http`, 8090) — this page previously said otherwise, and the
+reason it was easy to believe is worth recording. Every metric on the ingress
+registry is labelled by `subscription`, and `Registry::gather` prunes metric
+families with no children, so before a delivery has ever arrived the endpoint
+returns **HTTP 200 with a zero-byte body**. Checking it on a quiet gateway
+produced exactly the evidence you would expect from "there is no endpoint".
+
+`noetl_gateway_build_info{version}` (added in
+[noetl/ai-meta#238](https://github.com/noetl/ai-meta/issues/238)) is
+unconditional and needs no traffic, so the endpoint now always answers with at
+least the running version. That also makes it possible to tell an unscraped
+gateway from a wrong port from a binary too old to carry a metric you are
+looking for — three states that an empty body could not distinguish.
+
+### Metrics
+
+| metric | type | labels | meaning |
+| :-- | :-- | :-- | :-- |
+| `noetl_gateway_build_info` | gauge | `version` | Always 1; identifies the running binary. |
+| `noetl_ingress_received_total` | counter | `subscription` | Push/webhook deliveries received. |
+| `noetl_ingress_rejected_total` | counter | `subscription`, `reason` | Rejected at verification; no execution dispatched. |
+| `noetl_ingress_dispatched_total` | counter | `subscription` | Verified deliveries forwarded as one execution. |
+
+The three `noetl_ingress_*` counters are absent until the first matching
+delivery — that is the normal state, not a fault.
 
 The reconnect loop is the one log pattern worth knowing:
 `EHDB lifecycle feed error; reconnecting … Connection refused`. Bursts of it
