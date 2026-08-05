@@ -167,6 +167,32 @@ looking for — three states that an empty body could not distinguish.
 | `noetl_ingress_received_total` | counter | `subscription` | Push/webhook deliveries received. |
 | `noetl_ingress_rejected_total` | counter | `subscription`, `reason` | Rejected at verification; no execution dispatched. |
 | `noetl_ingress_dispatched_total` | counter | `subscription` | Verified deliveries forwarded as one execution. |
+| `noetl_gateway_auth_bypass_enabled` | gauge | `mode` | **1 when authentication is DISABLED.** `GATEWAY_AUTH_BYPASS` makes the gateway accept any session token and inject a synthetic `user_id: 0` context. Registered in both states, so `mode="enforced"` reads 0 on a healthy gateway. |
+| `noetl_gateway_login_total` | counter | `outcome` | `succeeded` \| `callback_failed` \| `not_authenticated`. Recorded in `finish_login`, which both auth flows share. |
+| `noetl_gateway_session_check_total` | counter | `outcome` | Per-request session decision: `ok` \| `missing_token` \| `invalid_or_expired` \| `validation_error` \| `bypass`. |
+
+### Why the success outcomes are counted too
+
+`noetl_gateway_login_total` and `noetl_gateway_session_check_total` both record
+their **success** paths, not only failures. That is deliberate: a spike in
+`invalid_or_expired` means nothing without `ok` beside it, and an auth backend
+failing every request looks identical to one nobody is using. The rate is the
+signal these exist for — before them, every auth decision the gateway made was
+visible only as a `tracing::warn!` on the failing branch.
+
+`noetl_gateway_auth_bypass_enabled` is registered in **both** states for the
+same reason at one remove: a gauge that appeared only when bypass was on would
+leave "auth is enforced" and "I cannot tell" identical — which is exactly the
+failure it replaces, since the old per-request warn exists only in the dangerous
+state.
+
+⚠ **This component cannot currently be validated on kind.** Its images are
+amd64-only while the validation cluster is arm64, so the released gateway cannot
+run there and the kind deployment holds a `registry.k8s.io/pause:3.10`
+placeholder. Tracked as
+[noetl/ai-meta#245](https://github.com/noetl/ai-meta/issues/245); the metrics
+above are unit-verified but have never been confirmed against a real scrape.
+
 
 The three `noetl_ingress_*` counters are absent until the first matching
 delivery — that is the normal state, not a fault.
