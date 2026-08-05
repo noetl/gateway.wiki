@@ -183,6 +183,30 @@ exact env names depend on the auth subcrate version. Check
 [`src/auth/`](https://github.com/noetl/gateway/tree/main/src/auth)
 in your deployed version.
 
+## Synchronous auth fast-path
+
+Both are **set to `true` on the gateway in shastaratech prod** and were
+undocumented here until 2026-08-05.
+
+| Var | Default | What |
+|---|---|---|
+| `NOETL_AUTH_SYNC` | `false` | Validates the session and performs login **in-process** instead of dispatching a playbook through the drive. This is the [noetl/ai-meta#168](https://github.com/noetl/ai-meta/issues/168) fast-path that took login from ~7.9s to ~0.4s. |
+| `NOETL_AUTHZ_SYNC` | `false` | The same treatment for the authorization check. |
+
+> ⚠ **Both accept only the exact strings `"true"` or `"1"`.** The parse is
+> `map(|v| v == "true" || v == "1").unwrap_or(false)` — no trimming, no case
+> folding. So `"TRUE"`, `"True"`, `" true"`, `"yes"` and `"on"` all evaluate to
+> **false**, silently, and login quietly reverts to the slow drive-dispatched
+> path. This differs from the worker, where the same conceptual flags accept
+> `1`/`true`/`yes`/`on` case-insensitively — so a value copied between
+> components can change meaning.
+
+For contrast, `NOETL_EVENT_FEED_ADDR` and `NOETL_KV_ADDR` (above) **refuse to
+start** with an explicit message when empty. The gateway is the one NoETL
+component that fails loudly on missing bus configuration; the server and worker
+equivalents fall back to a quiet default. Worth knowing which kind of silence
+you are dealing with when a flag "has no effect".
+
 ## SSE
 
 | Var | Default | What |
