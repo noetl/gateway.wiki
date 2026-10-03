@@ -84,6 +84,7 @@ For pushback discipline:
 | [Subscriptions](subscriptions) | Firestore subscription subsystem (removed in v2.12.0). Historical reference. |
 | [Configuration](configuration) | Environment variables, secrets, defaults. |
 | [Deployment](deployment) | Docker image, GKE manifests, Helm chart wiring. |
+| [Continuous Integration](continuous-integration) | The PR gate: build/test `--all-targets`, clippy gating with no allow-list, and why the toolchain pin matters. |
 
 ## Cross-references
 
