@@ -13,6 +13,7 @@
 
 - [Configuration](configuration)
 - [Deployment](deployment)
+- [Continuous Integration](continuous-integration)
 
 **See also**
 
