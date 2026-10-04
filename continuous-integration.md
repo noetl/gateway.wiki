@@ -46,13 +46,51 @@ configuration rather than debt, and nothing revisits it.
 
 ## The toolchain is pinned here
 
-`rust-toolchain.toml` pins `channel = "1.91.1"`. The workflow installs
+`rust-toolchain.toml` pins `channel = "1.99.0"`. The workflow installs
 `dtolnay/rust-toolchain@stable`, but **the pin wins** when cargo runs, so clippy's
-lint set is stable: it moves only when someone edits that file.
+lint set is stable: it moves only when someone edits that file. Every Rust repo in
+the fleet now carries the same pin, so no gate can go red from a Rust release
+alone. Raised from 1.91.1 on 2026-10-04
+([noetl/gateway#54](https://github.com/noetl/gateway/pull/54),
+[noetl/ai-meta#398](https://github.com/noetl/ai-meta/issues/398)).
 
-This matters because `noetl/tools`, `noetl/server` and `noetl/worker` have **no**
-pin, and their gates can go red from a Rust release alone. The gateway's cannot. Keep
-the pin.
+When reading the toolchain out of a CI log, use the version in the lint's own
+`rust-clippy/rust-<x.y.z>` documentation URL. The `dtolnay/rust-toolchain` banner
+says what it *installed*, not what the pin then selected.
+
+### ⚠⚠ `base64-compat` made the crate un-buildable on 1.99.0
+
+Raising the pin was expected to cost one lint. It cost one lint and a dependency
+removal, because cargo refused the build outright:
+
+```
+error[E0464]: multiple candidates for `rlib` dependency `base64` found
+```
+
+`base64-compat = "1.0.0"` declares `[lib] name = "base64"` in its own manifest, so
+once both it and the real `base64` crate are in the graph there are two `rlib`s
+claiming the same crate name. It was referenced **nowhere** in gateway source — a
+dead dependency that had been dead long enough for the collision to go unnoticed.
+Removed in the same change.
+
+Two things worth keeping from how this was found:
+
+- It reproduced on **both** toolchains locally, which is what made me call it a
+  local artifact. A failure that reproduces everywhere reads like environment
+  noise, which is the inverse of the usual tell. **CI was the instrument that
+  proved the location real** — the error appeared in the gateway's own PR run.
+- A lint count taken with `cargo clippy` on the old toolchain cannot predict a
+  *compilation* failure on the new one. Measure the pin bump by running the build,
+  not only the linter.
+
+### The one lint, and why it is an `#[allow]`
+
+`clippy::result_large_err` fires on `auth_middleware`. It is kept as a
+function-scoped `#[allow]` with the reason written above it, not fixed: axum's
+middleware signature is `Result<Response, Response>`, so the error variant is a
+whole `Response` by construction. Boxing it would mean fighting the framework's
+own type, and a crate-wide `-A` would hide the lint everywhere else it might be
+telling the truth.
 
 ## Related
 
