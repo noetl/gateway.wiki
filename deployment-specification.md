@@ -98,6 +98,51 @@ records only what the **runtime contract** depends on, plus the traps.
 | `ROUTER_PORT` | `8090` | must match the container port |
 | `GATEWAY_AUTH0_DOMAIN` / `_CLIENT_ID` / `_REDIRECT_URI` | Auth0 tenant | login breaks |
 
+### Optional
+
+| Variable | Default | Effect |
+| :-- | :-- | :-- |
+| `NOETL_GATEWAY_RUNTIME_REGISTRY` | unset = **on** | `0`/`false`/`off`/`no` (trimmed, case-insensitive) stops this gateway registering itself in the server's runtime registry. Serving is unaffected either way. |
+
+Default-on is deliberate: a registry that has to be switched on is a registry
+that is off in the one deployment whose topology somebody needed to read.
+
+## Runtime registration
+
+The gateway registers itself as the `Gateway` kind in the server's D8 runtime
+registry (`POST /api/runtime/register`) at startup and renews the lease
+forever after. It is then visible at
+`GET /api/runtime/topology` and to `discover(Gateway)`.
+
+Three properties worth knowing before changing it:
+
+- **Liveness is a lease, not a status field.** Nothing marks a gateway dead; it
+  disappears because nothing renewed it. A status column someone has to
+  remember to update is the drift shape this platform keeps finding — a lease
+  cannot drift, because the absence of a heartbeat *is* the signal.
+
+- **The heartbeat interval comes from the server's response**, not from gateway
+  config. `POST /api/runtime/register` returns `ttl_secs` and the gateway
+  heartbeats at a third of it. A TTL duplicated on both sides is a
+  representation that drifts the moment one side changes, and an interval
+  derived from a stale copy would expire the lease it exists to renew.
+
+- **It is fail-soft and never gates serving.** A registration failure is logged
+  and retried on the next tick. If the lease lapses the gateway vanishes from
+  discovery, which is the correct reading — it genuinely could not reach the
+  server.
+
+The id is `HOSTNAME` (the pod name), sanitised to the `[A-Za-z0-9-_.:]` set the
+server's `validate_op` accepts. Replicas must stay distinguishable: a shared id
+would report one live gateway no matter how many were running, which is a count
+that looks plausible and is wrong.
+
+⚠ `POST /api/runtime/register` is on the server's privileged route list. The
+auth gate is in **shadow** mode today, so the unauthenticated call succeeds;
+when the gate is flipped to enforce, this call needs a service credential or
+gateway registration starts failing (fail-soft, so the gateway keeps serving —
+it would simply go missing from discovery).
+
 ### Traps
 
 - **`NOETL_AUTH_SYNC` / `NOETL_AUTHZ_SYNC` accept only exactly `"true"` or
