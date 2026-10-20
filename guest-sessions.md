@@ -51,7 +51,13 @@ The client IP is `GATEWAY_CLIENT_IP_HEADER` (from a list, the **last** entry: th
 
 `GATEWAY_GUEST_PLAYBOOKS=shastaranch/concierge/turn`, `GATEWAY_CLIENT_IP_HEADER=cf-connecting-ip`, key from Secret Manager `gateway-guest-token-key` via a Secrets Store CSI volume (`GATEWAY_GUEST_TOKEN_KEY_FILE=/var/secrets/guest/key`). Manifests: [noetl/ops#340](https://github.com/noetl/ops/pull/340).
 
-**Per-IP limits are reliable in prod** (since 2026-10-20, noetl/ai-meta#487, [noetl/ops#341](https://github.com/noetl/ops/pull/341)). The only public path to the gateway is the Cloudflare Tunnel (`cloudflare/noetl-gke-gateway-tunnel` → `gateway.gateway.svc.cluster.local:80`), so `cf-connecting-ip` is always set by Cloudflare. The gateway Service is `ClusterIP`. The old public LoadBalancer (`34.132.30.16`), where a client could bypass Cloudflare and forge the header, has been removed. Only in-cluster pods can still reach the gateway without Cloudflare.
+**Per-IP limits are reliable in prod** (since 2026-10-20, noetl/ai-meta#487, [noetl/ops#341](https://github.com/noetl/ops/pull/341)). The only public path to the gateway is the Cloudflare Tunnel (`cloudflare/noetl-gke-gateway-tunnel` → `gateway.gateway.svc.cluster.local:80`), so `cf-connecting-ip` is always set by Cloudflare. The gateway Service is `ClusterIP`. The old public LoadBalancer (`34.132.30.16`), where a client could bypass Cloudflare and forge the header, has been removed. Inside the cluster, NetworkPolicy `gateway/gateway-ingress` (since 2026-10-20, noetl/ai-meta#488, [noetl/ops#342](https://github.com/noetl/ops/pull/342)) lets only these namespaces reach the gateway pods:
+- `cloudflare` (the tunnel)
+- `noetl` (worker callbacks, server)
+- `gke-gmp-system` (metrics)
+- `gateway`
+
+Pods anywhere else can't connect, so they can't forge `cf-connecting-ip` either. A new in-cluster caller needs a rule in `ci/manifests/gateway/networkpolicy.yaml`.
 
 ## Validation
 
