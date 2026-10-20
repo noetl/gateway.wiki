@@ -7,6 +7,7 @@
 
 - [SSE events](sse-events)
 - [Push ingress](push-ingress)
+- [Guest sessions](guest-sessions)
 - [Subscriptions](subscriptions)
 
 **Operations**

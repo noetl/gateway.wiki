@@ -47,6 +47,7 @@ databases itself.
 | Concern | Where in this repo |
 |---|---|
 | Authentication (Auth0 → gateway session) | [`src/auth/`](https://github.com/noetl/gateway/tree/main/src/auth) |
+| [Guest sessions](guest-sessions) `POST /api/auth/guest` (opt-in, signed-out visitors, allowlisted playbooks, rate limits) | [`src/guest.rs`](https://github.com/noetl/gateway/blob/main/src/guest.rs) |
 | GraphQL `executePlaybook` | [`src/graphql/`](https://github.com/noetl/gateway/tree/main/src/graphql) |
 | SSE channel at `GET /events` | [`src/sse.rs`](https://github.com/noetl/gateway/blob/main/src/sse.rs), [`src/connection_hub.rs`](https://github.com/noetl/gateway/blob/main/src/connection_hub.rs) |
 | `/api/internal/callback*` callback receiver | [`src/callbacks.rs`](https://github.com/noetl/gateway/blob/main/src/callbacks.rs) |
@@ -81,6 +82,7 @@ For pushback discipline:
 |---|---|
 | [Architecture](architecture) | Module map, request flow, where the gateway fits in the NoETL stack. |
 | [SSE events](sse-events) | The `GET /events` channel, all SSE frame families and their schemas. |
+| [Guest sessions](guest-sessions) | Opt-in anonymous sessions for allowlisted public playbooks: token, rules, rate limits, prod config. |
 | [Subscriptions](subscriptions) | Firestore subscription subsystem (removed in v2.12.0). Historical reference. |
 | [Configuration](configuration) | Environment variables, secrets, defaults. |
 | [Deployment](deployment) | Docker image, GKE manifests, Helm chart wiring. |

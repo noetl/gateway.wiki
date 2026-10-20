@@ -207,6 +207,22 @@ component that fails loudly on missing bus configuration; the server and worker
 equivalents fall back to a quiet default. Worth knowing which kind of silence
 you are dealing with when a flag "has no effect".
 
+## Guest sessions (v3.16.0+)
+
+Off unless `GATEWAY_GUEST_PLAYBOOKS` is set. See [Guest sessions](guest-sessions).
+
+| Var | Default | What |
+|---|---|---|
+| `GATEWAY_GUEST_PLAYBOOKS` | unset | CSV of catalog paths a guest may execute. Unset/blank = off. |
+| `GATEWAY_GUEST_TOKEN_KEY` | — | HMAC key, ≥ 32 bytes. Required with playbooks (startup error otherwise). |
+| `GATEWAY_GUEST_TOKEN_KEY_FILE` | — | Instead: a file holding the key (mounted secret). Both set = error. |
+| `GATEWAY_GUEST_TTL_SECS` | `3600` | Guest session lifetime (min 60). |
+| `GATEWAY_GUEST_RUNS_PER_HOUR` | `20` | Executions per guest. |
+| `GATEWAY_GUEST_IP_RUNS_PER_HOUR` | `60` | Guest executions per client IP. |
+| `GATEWAY_GUEST_IP_SESSIONS_PER_HOUR` | `20` | Guest mints per client IP. |
+| `GATEWAY_GUEST_TOTAL_RUNS_PER_HOUR` | `600` | All guest executions (per pod). |
+| `GATEWAY_CLIENT_IP_HEADER` | unset | Trusted client-IP header (last list entry); unset = TCP peer. |
+
 ## SSE
 
 | Var | Default | What |
