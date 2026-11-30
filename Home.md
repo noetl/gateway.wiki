@@ -100,11 +100,24 @@ For pushback discipline:
 
 ## Releases
 
-Latest: **v2.12.0** (2026-05-28) — Add `calendar.event.touched` to
+Latest: **[v3.22.2](https://github.com/noetl/gateway/releases/tag/v3.22.2)**
+(2026-11-30, 10:17 AM PT) — `UserInfo.user_id` and the session pipeline
+(`UserContext`, cached/validated session, ownership, rate-limit admission)
+are `i64`, matching [server#607](https://github.com/noetl/server/pull/607) /
+server v3.165.4 ([#70](https://github.com/noetl/gateway/pull/70),
+[server#546](https://github.com/noetl/server/issues/546)). `user_id` in REST
+auth JSON may be a number or a stringified number. It is not a GraphQL field;
+if it is added later, GraphQL `Int` is 32-bit and would be the wrong type.
+**Released, not deployed** with the server fix; prod server is still v3.165.2.
+
+The previous tag was [v3.22.1](https://github.com/noetl/gateway/releases/tag/v3.22.1)
+(2026-11-11). See [CHANGELOG.md](https://github.com/noetl/gateway/blob/main/CHANGELOG.md)
+for the full history.
+
+Historical: **v2.12.0** (2026-05-28) — Add `calendar.event.touched` to
 the `FORWARDED_EVENT_TYPES` SSE allowlist; remove the
 `firestore_subscriptions` subsystem (route + Python sidecar). See
-[CHANGELOG.md](https://github.com/noetl/gateway/blob/main/CHANGELOG.md),
-[SSE events](sse-events), and [Subscriptions](subscriptions).
+[SSE events](sse-events) and [Subscriptions](subscriptions).
 
 **v2.11.0** (2026-05-24) — SSE `playbook/state` lifecycle frames and
 Firestore subscription endpoint (since removed).

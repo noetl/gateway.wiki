@@ -83,6 +83,11 @@ Example:
   never the global `GATEWAY_USER_PLAYBOOKS`. A provider user whose provider is
   no longer configured may start nothing. Roles stay manual in
   `auth.user_roles`; provider users start with none.
+- Since [v3.22.2](https://github.com/noetl/gateway/releases/tag/v3.22.2)
+  ([#70](https://github.com/noetl/gateway/pull/70)), `user_id` is a 64-bit
+  integer end-to-end in the gateway's auth and session types, matching
+  server v3.165.4. A JSON number or a stringified number both parse. Guest
+  `user_id: 0` is unchanged.
 
 ## Logout
 
