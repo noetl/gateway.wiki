@@ -223,6 +223,19 @@ Off unless `GATEWAY_GUEST_PLAYBOOKS` is set. See [Guest sessions](guest-sessions
 | `GATEWAY_GUEST_TOTAL_RUNS_PER_HOUR` | `600` | All guest executions (per pod). |
 | `GATEWAY_CLIENT_IP_HEADER` | unset | Trusted client-IP header (last list entry); unset = TCP peer. |
 
+## Opt-in surfaces (v3.20.0+)
+
+All three are off by default; a gateway without them behaves as before. None
+is mounted in scoped-app mode. Note the two different flag parsers.
+
+| Var | Default | What |
+|---|---|---|
+| `GATEWAY_PUBLIC_DSL` | unset (off) | Mounts the unauthenticated, read-only [public DSL routes](public-dsl) (v3.20.0). `on` / `true` / `1` enable (trimmed, case-insensitive); unset, empty, `off` / `false` / `0` disable; **any other value is a startup error.** |
+| `GATEWAY_PUBLIC_DSL_IP_PER_HOUR` | `1200` | Public DSL requests per client IP per hour, per gateway process (pod) (uses `GATEWAY_CLIENT_IP_HEADER`). |
+| `GATEWAY_PUBLIC_DSL_TOTAL_PER_HOUR` | `12000` | All public DSL requests per hour, per gateway process (pod). |
+| `GATEWAY_MCP_PROXY` | unset (off) | Mounts the [MCP proxy](mcp-proxy) on `/noetl/mcp` (v3.21.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
+| `GATEWAY_AGENTS_PROXY` | unset (off) | Mounts the [agents proxy](agents-proxy) on `/noetl/agents/*` (v3.22.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
+
 ## SSE
 
 | Var | Default | What |

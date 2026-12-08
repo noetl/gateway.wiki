@@ -9,6 +9,9 @@
 - [Push ingress](push-ingress)
 - [Guest sessions](guest-sessions)
 - [Auth providers](auth-providers)
+- [Public DSL routes](public-dsl)
+- [MCP proxy](mcp-proxy)
+- [Agents proxy](agents-proxy)
 - [Subscriptions](subscriptions)
 
 **Operations**

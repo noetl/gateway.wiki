@@ -54,6 +54,9 @@ databases itself.
 | [Push ingress](push-ingress) `POST /ingress/{listener}` (webhook / Pub-Sub push: verify → forward) | [`src/ingress/`](https://github.com/noetl/gateway/tree/main/src/ingress) |
 | `playbook/state` NATS bridge + `FORWARDED_EVENT_TYPES` allowlist | [`src/playbook_state.rs`](https://github.com/noetl/gateway/blob/main/src/playbook_state.rs) |
 | `RequestStore` (NATS K/V) for in-flight requests | [`src/request_store.rs`](https://github.com/noetl/gateway/blob/main/src/request_store.rs) |
+| [Public DSL routes](public-dsl) `/noetl/api/dsl/*` (opt-in, unauthenticated, read-only) | [`src/dsl_public.rs`](https://github.com/noetl/gateway/blob/main/src/dsl_public.rs) |
+| [MCP proxy](mcp-proxy) `/noetl/mcp` (opt-in, per-user MCP authorization) | [`src/mcp_proxy.rs`](https://github.com/noetl/gateway/blob/main/src/mcp_proxy.rs) |
+| [Agents proxy](agents-proxy) `/noetl/agents/*` (opt-in, per-user agent authorization) | [`src/agents_proxy.rs`](https://github.com/noetl/gateway/blob/main/src/agents_proxy.rs) |
 | Proxy to noetl-server (`/noetl/*`) | [`src/proxy.rs`](https://github.com/noetl/gateway/blob/main/src/proxy.rs) |
 | Session cache | [`src/session_cache.rs`](https://github.com/noetl/gateway/blob/main/src/session_cache.rs) |
 
@@ -83,6 +86,9 @@ For pushback discipline:
 | [Architecture](architecture) | Module map, request flow, where the gateway fits in the NoETL stack. |
 | [SSE events](sse-events) | The `GET /events` channel, all SSE frame families and their schemas. |
 | [Guest sessions](guest-sessions) | Opt-in anonymous sessions for allowlisted public playbooks: token, rules, rate limits, prod config. |
+| [Public DSL routes](public-dsl) | Opt-in (`GATEWAY_PUBLIC_DSL`), unauthenticated, rate-limited read-only DSL knowledge-base routes under `/noetl/api/dsl/*`. |
+| [MCP proxy](mcp-proxy) | Opt-in (`GATEWAY_MCP_PROXY`) `/noetl/mcp` with per-user `tools/list` filtering, `tools/call` authorization and guest run limits. |
+| [Agents proxy](agents-proxy) | Opt-in (`GATEWAY_AGENTS_PROXY`) `/noetl/agents/*` with per-user cards, send authorization and owner-only tasks. |
 | [Subscriptions](subscriptions) | Firestore subscription subsystem (removed in v2.12.0). Historical reference. |
 | [Configuration](configuration) | Environment variables, secrets, defaults. |
 | [Deployment](deployment) | Docker image, GKE manifests, Helm chart wiring. |
@@ -100,7 +106,16 @@ For pushback discipline:
 
 ## Releases
 
-Latest: **[v3.22.2](https://github.com/noetl/gateway/releases/tag/v3.22.2)**
+Latest: **[v3.23.0](https://github.com/noetl/gateway/releases/tag/v3.23.0)**
+(2026-12-05, 12:01 PM PT) — push-ingress verify type `stripe_signature` for
+Stripe webhooks: `t=…,v1=…` header, HMAC-SHA256 over `"{t}.{raw_body}"`,
+every `v1` checked, `tolerance_secs` window (default 300). The forwarded
+envelope now also scrubs the scheme's default signature header
+([#69](https://github.com/noetl/gateway/pull/69); server half
+[server#601](https://github.com/noetl/server/pull/601)). See
+[Push ingress](push-ingress#stripe_signature-v3230).
+
+Previous: **[v3.22.2](https://github.com/noetl/gateway/releases/tag/v3.22.2)**
 (2026-11-30, 10:17 AM PT) — `UserInfo.user_id` and the session pipeline
 (`UserContext`, cached/validated session, ownership, rate-limit admission)
 are `i64`, matching [server#607](https://github.com/noetl/server/pull/607) /
@@ -110,8 +125,14 @@ auth JSON may be a number or a stringified number. It is not a GraphQL field;
 if it is added later, GraphQL `Int` is 32-bit and would be the wrong type.
 **Released, not deployed** with the server fix; prod server is still v3.165.2.
 
-The previous tag was [v3.22.1](https://github.com/noetl/gateway/releases/tag/v3.22.1)
-(2026-11-11). See [CHANGELOG.md](https://github.com/noetl/gateway/blob/main/CHANGELOG.md)
+Earlier in this series:
+
+- **[v3.22.1](https://github.com/noetl/gateway/releases/tag/v3.22.1)** (2026-11-11) — a guest MCP `tools/call` counts against the guest run limits ([#68](https://github.com/noetl/gateway/pull/68)). See [MCP proxy](mcp-proxy).
+- **[v3.22.0](https://github.com/noetl/gateway/releases/tag/v3.22.0)** (2026-11-11) — `/noetl/agents` with per-user cards, send authorization and owner-only tasks, behind `GATEWAY_AGENTS_PROXY` ([#67](https://github.com/noetl/gateway/pull/67)). See [Agents proxy](agents-proxy).
+- **[v3.21.0](https://github.com/noetl/gateway/releases/tag/v3.21.0)** (2026-11-09) — `/noetl/mcp` with per-user `tools/list` and `tools/call` authorization, behind `GATEWAY_MCP_PROXY` ([#65](https://github.com/noetl/gateway/pull/65)).
+- **[v3.20.0](https://github.com/noetl/gateway/releases/tag/v3.20.0)** (2026-11-08) — public read-only DSL KB routes behind `GATEWAY_PUBLIC_DSL`, off by default ([#64](https://github.com/noetl/gateway/pull/64)). See [Public DSL routes](public-dsl).
+
+See [CHANGELOG.md](https://github.com/noetl/gateway/blob/main/CHANGELOG.md)
 for the full history.
 
 Historical: **v2.12.0** (2026-05-28) — Add `calendar.event.touched` to

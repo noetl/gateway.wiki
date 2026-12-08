@@ -22,7 +22,7 @@ mode (Mode B) is the worker's continuous runtime.
 ```
 POST /ingress/{listener}            (no session auth — a source, not a user)
   1. fetch ingress config (cached)  — verify scheme + Wallet secret + dispatch + directives
-  2. verify the delivery            — HMAC / bearer / Pub-Sub OIDC
+  2. verify the delivery            — HMAC / bearer / Stripe signature / Pub-Sub OIDC
        fail → 401/403, noetl_ingress_rejected_total, NO forward, NO directives
   3. ON SUCCESS ONLY: parse + resolve header directives (allowlist, RFC §7)
   4. forward POST {server}/api/execute  — one execution per delivery, dedicated pool
@@ -42,13 +42,14 @@ failed verification yields no dispatch plan at all
 A push `kind: Subscription` declares its verify scheme + the Wallet
 **alias** of its secret in the catalog `spec.ingress.verify` block. The
 gateway resolves the config (including the decrypted secret for
-HMAC/bearer) from the server's `GET /api/internal/ingress/{listener}`
+HMAC/bearer/Stripe) from the server's `GET /api/internal/ingress/{listener}`
 endpoint — never from a gateway env var.
 
 | `verify.type` | Check the gateway performs | Secret source |
 |---|---|---|
 | `hmac_sha256` | Recompute `HMAC-SHA256(secret, raw_body)`, constant-time compare against the `header` value (optional `sha256=` prefix). | Wallet alias |
 | `bearer` | Constant-time compare the `Authorization: Bearer` token against the expected token. | Wallet alias |
+| `stripe_signature` | Stripe webhooks (since v3.23.0): parse `t=<unix>,v1=<hex>[,v1=…]` from the signature header (default `stripe-signature`), recompute `HMAC-SHA256(secret, "{t}.{raw_body}")`, constant-time compare against every `v1`, reject when `\|now - t\|` exceeds `tolerance_secs` (default 300). See [below](#stripe_signature-v3230). | Wallet alias |
 | `pubsub_oidc` | Validate the Google-signed OIDC JWT: RS256 vs Google JWKS, `aud == audience`, `email == service_account`, `email_verified`, not expired. | Config (JWKS public) |
 | `none` | Rejected at catalog registration — push ingress always verifies. | — |
 
@@ -56,6 +57,51 @@ The verifiers live in
 [`src/ingress/verify.rs`](https://github.com/noetl/gateway/blob/main/src/ingress/verify.rs).
 Negative paths are unit-tested: bad signature, expired token, wrong
 audience, wrong service-account, unknown `kid`, tampered body.
+
+### `stripe_signature` (v3.23.0)
+
+Added in [noetl/gateway#69](https://github.com/noetl/gateway/pull/69) for
+Stripe webhooks. The server half (config endpoint + catalog validation) is
+[noetl/server#601](https://github.com/noetl/server/pull/601), "accept
+stripe_signature push verify type". The server resolves the Wallet alias for
+`stripe_signature` the same way as for `hmac_sha256` and passes
+`tolerance_secs` through.
+
+- **Header.** `t=<unix>,v1=<hex>[,v1=…]`, read from `verify.header`
+  (default `stripe-signature`). `v0` and unknown keys are ignored.
+- **Signed payload.** `"{t}.{raw_body}"`: the timestamp string as sent, a dot,
+  then the raw body bytes. HMAC-SHA256 is keyed with the **full** endpoint
+  secret (`whsec_…`, prefix included).
+- **Compare.** Constant-time against **every** `v1`, with no short-circuit.
+  It passes if any one matches, because Stripe sends several during secret
+  rotation.
+- **Timestamp window.** `|now - t| > tolerance_secs` → `stale_timestamp`.
+  `tolerance_secs` is a new optional `VerifyConfig` field, default **300**
+  (`STRIPE_DEFAULT_TOLERANCE_SECS`). There is no nonce/replay store, so a
+  captured valid delivery can be replayed within the window.
+- **Secret.** Taken from the Wallet alias, which the server resolves and
+  delivers as `VerifyConfig.secret`. Missing or empty → `misconfigured`.
+
+| Rejection `reason` | Status |
+|---|---|
+| `missing_signature`: header absent | 401 |
+| `malformed_signature`: no `t`, non-integer `t`, or no `v1` | 401 |
+| `stale_timestamp`: outside `tolerance_secs` | 401 |
+| `bad_signature`: no `v1` matches | 401 |
+| `misconfigured`: no resolved secret | 403 |
+
+The PR uses the example alias `stripe_webhook_test`. Creating it in the Wallet
+is an owner action; the PR does not create it.
+
+### Signature header is scrubbed from the forwarded envelope
+
+Since v3.23.0 the forwarded envelope drops the scheme's **default** signature
+header, not only an explicitly configured `verify.header`
+(`verify::signature_header`: `x-signature` for `hmac_sha256`,
+`stripe-signature` for `stripe_signature`, `authorization` for `bearer` /
+`pubsub_oidc`). Before, only an explicitly configured `verify.header` was
+stripped, so a subscription that relied on the default header leaked its
+signature into the workload / event log.
 
 ### Live OIDC validation against Google's real JWKS
 
@@ -117,6 +163,16 @@ spec:
       - header: x-noetl-route
         controls: dispatch.playbook
         allowed: [domain/handle_stripe_event, domain/handle_fraud]
+```
+
+The same subscription with the `stripe_signature` scheme (`header` may be
+omitted; it defaults to `stripe-signature`):
+
+```yaml
+    verify:
+      type: stripe_signature
+      secret: "stripe_webhook_test"         # Wallet alias holding the whsec_… secret
+      tolerance_secs: 300                   # optional, default 300
 ```
 
 ## Configuration
