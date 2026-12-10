@@ -102,6 +102,9 @@ records only what the **runtime contract** depends on, plus the traps.
 
 | Variable | Default | Effect |
 | :-- | :-- | :-- |
+| `GATEWAY_MCP_PROXY` | unset (off) | Mounts the [MCP proxy](mcp-proxy) on `/noetl/mcp` (v3.21.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
+| `GATEWAY_AGENTS_PROXY` | unset (off) | Mounts the [agents proxy](agents-proxy) on `/noetl/agents/*` (v3.22.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
+| `GATEWAY_PUBLIC_DSL` | unset (off) | Mounts the unauthenticated, read-only [public DSL routes](public-dsl) (v3.20.0). `on` / `true` / `1` enable (trimmed, case-insensitive); unset, empty, `off` / `false` / `0` disable; **any other value is a startup error.** Rate limits: `GATEWAY_PUBLIC_DSL_IP_PER_HOUR` (1200) and `GATEWAY_PUBLIC_DSL_TOTAL_PER_HOUR` (12000), per pod. |
 | `NOETL_GATEWAY_RUNTIME_REGISTRY` | unset = **on** | `0`/`false`/`off`/`no` (trimmed, case-insensitive) stops this gateway registering itself in the server's runtime registry. Serving is unaffected either way. |
 
 Default-on is deliberate: a registry that has to be switched on is a registry

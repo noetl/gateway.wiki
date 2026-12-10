@@ -221,6 +221,7 @@ Off unless `GATEWAY_GUEST_PLAYBOOKS` is set. See [Guest sessions](guest-sessions
 | `GATEWAY_GUEST_IP_RUNS_PER_HOUR` | `60` | Guest executions per client IP. |
 | `GATEWAY_GUEST_IP_SESSIONS_PER_HOUR` | `20` | Guest mints per client IP. |
 | `GATEWAY_GUEST_TOTAL_RUNS_PER_HOUR` | `600` | All guest executions (per pod). |
+| `GATEWAY_GUEST_PLAYBOOK_LIMITS` | unset | v3.18.0 ([#62](https://github.com/noetl/gateway/pull/62)). `path=per_guest/per_ip/total,...`: a listed guest playbook counts only against its own three hourly limits, not the shared guest buckets. Each path must be in `GATEWAY_GUEST_PLAYBOOKS`, at most once; bad entries refuse to start. See [Guest sessions](guest-sessions#per-playbook-guest-limits-v3180). |
 | `GATEWAY_CLIENT_IP_HEADER` | unset | Trusted client-IP header (last list entry); unset = TCP peer. |
 
 ## Opt-in surfaces (v3.20.0+)
@@ -235,6 +236,25 @@ is mounted in scoped-app mode. Note the two different flag parsers.
 | `GATEWAY_PUBLIC_DSL_TOTAL_PER_HOUR` | `12000` | All public DSL requests per hour, per gateway process (pod). |
 | `GATEWAY_MCP_PROXY` | unset (off) | Mounts the [MCP proxy](mcp-proxy) on `/noetl/mcp` (v3.21.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
 | `GATEWAY_AGENTS_PROXY` | unset (off) | Mounts the [agents proxy](agents-proxy) on `/noetl/agents/*` (v3.22.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
+
+## Per-playbook limits for signed-in users (v3.19.0)
+
+Off unless `GATEWAY_USER_PLAYBOOK_LIMITS` is set ([#63](https://github.com/noetl/gateway/pull/63)). Code: [`src/user_limits.rs`](https://github.com/noetl/gateway/blob/main/src/user_limits.rs); in-repo reference: [`docs/user-playbook-limits.md`](https://github.com/noetl/gateway/blob/main/docs/user-playbook-limits.md).
+
+| Var | Default | What |
+|---|---|---|
+| `GATEWAY_USER_PLAYBOOK_LIMITS` | unset (off) | `path=per_user/total,...`: how often one signed-in user, and all signed-in users together, may start each listed playbook per rolling hour, per gateway pod. Each path at most once; a malformed entry or a duplicate refuses to start. |
+
+- Checked in GraphQL `executePlaybook`, after authorization and next to the guest limits. A refusal is the guests' GraphQL error `Too many requests; try again later` with `extensions {code: "RATE_LIMITED", retryAfter}` (seconds); the start never reaches NoETL.
+- Signed-in, non-admin users only. Guests keep the guest limits; **admins are never limited**. Unlisted playbooks are not limited here.
+- Not applied on the [MCP proxy](mcp-proxy) or [agents proxy](agents-proxy) routes, which call only the guest run limits.
+- In memory per gateway pod, so N replicas allow up to N× each limit.
+
+Example:
+
+```
+GATEWAY_USER_PLAYBOOK_LIMITS=shastaranch/chats/inbox=40/1200,shastaranch/chats/mine=20/400,shastaranch/contact/submit=10/200
+```
 
 ## SSE
 

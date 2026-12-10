@@ -131,6 +131,8 @@ Earlier in this series:
 - **[v3.22.0](https://github.com/noetl/gateway/releases/tag/v3.22.0)** (2026-11-11) — `/noetl/agents` with per-user cards, send authorization and owner-only tasks, behind `GATEWAY_AGENTS_PROXY` ([#67](https://github.com/noetl/gateway/pull/67)). See [Agents proxy](agents-proxy).
 - **[v3.21.0](https://github.com/noetl/gateway/releases/tag/v3.21.0)** (2026-11-09) — `/noetl/mcp` with per-user `tools/list` and `tools/call` authorization, behind `GATEWAY_MCP_PROXY` ([#65](https://github.com/noetl/gateway/pull/65)).
 - **[v3.20.0](https://github.com/noetl/gateway/releases/tag/v3.20.0)** (2026-11-08) — public read-only DSL KB routes behind `GATEWAY_PUBLIC_DSL`, off by default ([#64](https://github.com/noetl/gateway/pull/64)). See [Public DSL routes](public-dsl).
+- **[v3.19.0](https://github.com/noetl/gateway/releases/tag/v3.19.0)** (2026-10-27) — per-playbook rate limits for signed-in, non-admin users via `GATEWAY_USER_PLAYBOOK_LIMITS` ([#63](https://github.com/noetl/gateway/pull/63)). See [Configuration](configuration#per-playbook-limits-for-signed-in-users-v3190).
+- **[v3.18.0](https://github.com/noetl/gateway/releases/tag/v3.18.0)** (2026-10-26) — per-playbook guest rate limits via `GATEWAY_GUEST_PLAYBOOK_LIMITS` ([#62](https://github.com/noetl/gateway/pull/62)). See [Guest sessions](guest-sessions#per-playbook-guest-limits-v3180).
 
 See [CHANGELOG.md](https://github.com/noetl/gateway/blob/main/CHANGELOG.md)
 for the full history.

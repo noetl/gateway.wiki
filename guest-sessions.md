@@ -45,6 +45,16 @@ In memory, per pod, per rolling hour. Over a limit `executePlaybook` fails with 
 | `GATEWAY_GUEST_IP_SESSIONS_PER_HOUR` (mints) | 20 |
 | `GATEWAY_GUEST_TOTAL_RUNS_PER_HOUR` | 600 |
 
+### Per-playbook guest limits (v3.18.0)
+
+`GATEWAY_GUEST_PLAYBOOK_LIMITS=path=per_guest/per_ip/total,...` gives a listed guest playbook its own three hourly limits. A guest run of that playbook counts only against those (keys `run:{playbook}:g:{guest}`, `run:{playbook}:ip:{ip}`, `run:{playbook}:all`), never against the shared `GATEWAY_GUEST_RUNS_PER_HOUR` / `GATEWAY_GUEST_IP_RUNS_PER_HOUR` / `GATEWAY_GUEST_TOTAL_RUNS_PER_HOUR` buckets. So a cheap status poll can't use up the budget of the playbook a visitor actually talks to, and vice versa ([#62](https://github.com/noetl/gateway/pull/62)).
+
+- Each path must be in `GATEWAY_GUEST_PLAYBOOKS`, and listed at most once. A malformed entry, an unlisted path or a duplicate refuses to start.
+- Unset: behaviour is unchanged (the shared buckets).
+- Applies wherever a guest run is admitted: GraphQL `executePlaybook`, MCP `tools/call` ([MCP proxy](mcp-proxy)) and agents `send` ([agents proxy](agents-proxy)).
+- Same scope as the shared limits: in memory, per pod, per rolling hour.
+- Refusal is the same as for the shared limits: `executePlaybook` fails with `extensions {code: "RATE_LIMITED", retryAfter}`; MCP `tools/call` returns HTTP 429 with `Retry-After` and JSON-RPC error `-32000` with `data.retryAfter`; agents `send` returns 429 with `Retry-After`.
+
 The client IP is `GATEWAY_CLIENT_IP_HEADER` (from a list, the **last** entry: the one the trusted proxy appended) or the TCP peer. Per-IP limits are only as reliable as that header: if the load balancer accepts traffic that bypasses the proxy, a client can send it. The per-guest and total caps hold regardless. N replicas allow up to N× each limit.
 
 ## Prod (2026-10-20)
