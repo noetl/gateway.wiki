@@ -57,6 +57,7 @@ databases itself.
 | [Public DSL routes](public-dsl) `/noetl/api/dsl/*` (opt-in, unauthenticated, read-only) | [`src/dsl_public.rs`](https://github.com/noetl/gateway/blob/main/src/dsl_public.rs) |
 | [MCP proxy](mcp-proxy) `/noetl/mcp` (opt-in, per-user MCP authorization) | [`src/mcp_proxy.rs`](https://github.com/noetl/gateway/blob/main/src/mcp_proxy.rs) |
 | [Agents proxy](agents-proxy) `/noetl/agents/*` (opt-in, per-user agent authorization) | [`src/agents_proxy.rs`](https://github.com/noetl/gateway/blob/main/src/agents_proxy.rs) |
+| [Instance proxy](instance-proxy) `POST /api/instances/{register,deregister,discover,enroll,inbox,tasks/{submit,result,status}}` (opt-in, no gateway auth, signed envelopes verified by the server) | [`src/instance_proxy.rs`](https://github.com/noetl/gateway/blob/main/src/instance_proxy.rs) |
 | Proxy to noetl-server (`/noetl/*`) | [`src/proxy.rs`](https://github.com/noetl/gateway/blob/main/src/proxy.rs) |
 | Session cache | [`src/session_cache.rs`](https://github.com/noetl/gateway/blob/main/src/session_cache.rs) |
 
@@ -89,6 +90,7 @@ For pushback discipline:
 | [Public DSL routes](public-dsl) | Opt-in (`GATEWAY_PUBLIC_DSL`), unauthenticated, rate-limited read-only DSL knowledge-base routes under `/noetl/api/dsl/*`. |
 | [MCP proxy](mcp-proxy) | Opt-in (`GATEWAY_MCP_PROXY`) `/noetl/mcp` with per-user `tools/list` filtering, `tools/call` authorization and guest run limits. |
 | [Agents proxy](agents-proxy) | Opt-in (`GATEWAY_AGENTS_PROXY`) `/noetl/agents/*` with per-user cards, send authorization and owner-only tasks. |
+| [Instance proxy](instance-proxy) | Opt-in (`GATEWAY_INSTANCE_PROXY`) passthrough of eight `POST /api/instances/*` routes for NoETL instances outside the cluster, with per-IP/total and in-flight limits. |
 | [Subscriptions](subscriptions) | Firestore subscription subsystem (removed in v2.12.0). Historical reference. |
 | [Configuration](configuration) | Environment variables, secrets, defaults. |
 | [Deployment](deployment) | Docker image, GKE manifests, Helm chart wiring. |
@@ -106,7 +108,30 @@ For pushback discipline:
 
 ## Releases
 
-Latest: **[v3.23.0](https://github.com/noetl/gateway/releases/tag/v3.23.0)**
+Latest: **[v3.25.0](https://github.com/noetl/gateway/releases/tag/v3.25.0)**
+(2026-12-10, 10:38 AM PT) — public passthrough of eight `POST /api/instances/*`
+routes for NoETL instances outside the cluster, behind `GATEWAY_INSTANCE_PROXY`
+(off by default), with per-IP and total hourly limits, in-flight caps, a 2 MiB /
+5 s body limit and upstream response limits
+([#71](https://github.com/noetl/gateway/pull/71), replacing
+[#66](https://github.com/noetl/gateway/pull/66)). See [Instance proxy](instance-proxy).
+
+Earlier: **[v3.24.0](https://github.com/noetl/gateway/releases/tag/v3.24.0)**
+(2026-12-10, 10:33 AM PT) — opt-in Stripe event-ID dedupe for
+`stripe_signature` (`dedup_event_id`, `dedup_window_secs`), kept in the shared
+EHDB KV bucket `ingress_dedupe`
+([#73](https://github.com/noetl/gateway/pull/73)). It stays off until noetl/server
+passes `dedup_event_id` (and optionally `dedup_window_secs`) through;
+separately, noetl/worker must add `ingress_dedupe` to `KV_BUCKETS`, or expired
+markers are never reclaimed. See [Push ingress](push-ingress#stripe-event-id-dedupe-v3240).
+
+Earlier: **[v3.23.1](https://github.com/noetl/gateway/releases/tag/v3.23.1)**
+(2026-12-10, 10:26 AM PT) — ingress config errors no longer include the server's
+response body, and `VerifyConfig`'s `Debug` prints the secret as `<redacted>`
+([#72](https://github.com/noetl/gateway/pull/72)). See
+[Push ingress](push-ingress#secret-redaction-in-config-errors-and-logs-v3231).
+
+Earlier: **[v3.23.0](https://github.com/noetl/gateway/releases/tag/v3.23.0)**
 (2026-12-05, 12:01 PM PT) — push-ingress verify type `stripe_signature` for
 Stripe webhooks: `t=…,v1=…` header, HMAC-SHA256 over `"{t}.{raw_body}"`,
 every `v1` checked, `tolerance_secs` window (default 300). The forwarded
@@ -115,7 +140,7 @@ envelope now also scrubs the scheme's default signature header
 [server#601](https://github.com/noetl/server/pull/601)). See
 [Push ingress](push-ingress#stripe_signature-v3230).
 
-Previous: **[v3.22.2](https://github.com/noetl/gateway/releases/tag/v3.22.2)**
+Earlier: **[v3.22.2](https://github.com/noetl/gateway/releases/tag/v3.22.2)**
 (2026-11-30, 10:17 AM PT) — `UserInfo.user_id` and the session pipeline
 (`UserContext`, cached/validated session, ownership, rate-limit admission)
 are `i64`, matching [server#607](https://github.com/noetl/server/pull/607) /

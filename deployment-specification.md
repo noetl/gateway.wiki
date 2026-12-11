@@ -105,6 +105,7 @@ records only what the **runtime contract** depends on, plus the traps.
 | `GATEWAY_MCP_PROXY` | unset (off) | Mounts the [MCP proxy](mcp-proxy) on `/noetl/mcp` (v3.21.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
 | `GATEWAY_AGENTS_PROXY` | unset (off) | Mounts the [agents proxy](agents-proxy) on `/noetl/agents/*` (v3.22.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
 | `GATEWAY_PUBLIC_DSL` | unset (off) | Mounts the unauthenticated, read-only [public DSL routes](public-dsl) (v3.20.0). `on` / `true` / `1` enable (trimmed, case-insensitive); unset, empty, `off` / `false` / `0` disable; **any other value is a startup error.** Rate limits: `GATEWAY_PUBLIC_DSL_IP_PER_HOUR` (1200) and `GATEWAY_PUBLIC_DSL_TOTAL_PER_HOUR` (12000), per pod. |
+| `GATEWAY_INSTANCE_PROXY` | unset (off) | Mounts the [instance proxy](instance-proxy) on eight `POST /api/instances/*` routes (v3.25.0). `on` / `true` / `1` enable; unset, empty, `off` / `false` / `0` disable; any other value is a startup error (trimmed, case-insensitive). Limits: `GATEWAY_INSTANCE_IP_PER_HOUR` (3600), `GATEWAY_INSTANCE_TOTAL_PER_HOUR` (60000), `GATEWAY_INSTANCE_MAX_INFLIGHT` (128; budget up to 12 MiB per in-flight request), `GATEWAY_INSTANCE_IP_MAX_INFLIGHT` (4). Per-pod, best-effort: a public deployment also needs edge rate limiting. Uses `GATEWAY_CLIENT_IP_HEADER` for per-IP keys (unset: socket peer, all callers behind a proxy share one bucket). |
 | `NOETL_GATEWAY_RUNTIME_REGISTRY` | unset = **on** | `0`/`false`/`off`/`no` (trimmed, case-insensitive) stops this gateway registering itself in the server's runtime registry. Serving is unaffected either way. |
 
 Default-on is deliberate: a registry that has to be switched on is a registry
@@ -215,6 +216,9 @@ looking for — three states that an empty body could not distinguish.
 | `noetl_ingress_received_total` | counter | `subscription` | Push/webhook deliveries received. |
 | `noetl_ingress_rejected_total` | counter | `subscription`, `reason` | Rejected at verification; no execution dispatched. |
 | `noetl_ingress_dispatched_total` | counter | `subscription` | Verified deliveries forwarded as one execution. |
+| `noetl_ingress_duplicate_total` | counter | `subscription` | Stripe deliveries deduplicated by event id (v3.24.0); acked 202, no new execution. |
+| `noetl_ingress_in_progress_total` | counter | `subscription` | Stripe deliveries answered 503 + `Retry-After`: the same event is mid-dispatch (v3.24.0). |
+| `noetl_ingress_dedupe_failopen_total` | counter | `subscription` | Deliveries dispatched without dedupe because the dedupe KV errored or timed out (v3.24.0). |
 | `noetl_gateway_auth_bypass_enabled` | gauge | `mode` | **1 when authentication is DISABLED.** `GATEWAY_AUTH_BYPASS` makes the gateway accept any session token and inject a synthetic `user_id: 0` context. Registered in both states, so `mode="enforced"` reads 0 on a healthy gateway. |
 | `noetl_gateway_login_total` | counter | `outcome` | `succeeded` \| `callback_failed` \| `not_authenticated`. Recorded in `finish_login`, which both auth flows share. |
 | `noetl_gateway_session_check_total` | counter | `outcome` | Per-request session decision: `ok` \| `missing_token` \| `invalid_or_expired` \| `validation_error` \| `bypass`. |
@@ -242,7 +246,7 @@ placeholder. Tracked as
 above are unit-verified but have never been confirmed against a real scrape.
 
 
-The three `noetl_ingress_*` counters are absent until the first matching
+The six `noetl_ingress_*` counters are absent until the first matching
 delivery — that is the normal state, not a fault.
 
 The reconnect loop is the one log pattern worth knowing:

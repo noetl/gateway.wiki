@@ -51,7 +51,7 @@ In memory, per pod, per rolling hour. Over a limit `executePlaybook` fails with 
 
 - Each path must be in `GATEWAY_GUEST_PLAYBOOKS`, and listed at most once. A malformed entry, an unlisted path or a duplicate refuses to start.
 - Unset: behaviour is unchanged (the shared buckets).
-- Applies wherever a guest run is admitted: GraphQL `executePlaybook`, MCP `tools/call` ([MCP proxy](mcp-proxy)) and agents `send` ([agents proxy](agents-proxy)).
+- Applies wherever a guest run is admitted: GraphQL `executePlaybook`, MCP `tools/call` ([MCP proxy](mcp-proxy); since v3.22.1) and agents `send` ([agents proxy](agents-proxy); since v3.22.0). At v3.18.0 only `executePlaybook` admitted guest runs.
 - Same scope as the shared limits: in memory, per pod, per rolling hour.
 - Refusal is the same as for the shared limits: `executePlaybook` fails with `extensions {code: "RATE_LIMITED", retryAfter}`; MCP `tools/call` returns HTTP 429 with `Retry-After` and JSON-RPC error `-32000` with `data.retryAfter`; agents `send` returns 429 with `Retry-After`.
 

@@ -12,6 +12,7 @@
 - [Public DSL routes](public-dsl)
 - [MCP proxy](mcp-proxy)
 - [Agents proxy](agents-proxy)
+- [Instance proxy](instance-proxy)
 - [Subscriptions](subscriptions)
 
 **Operations**

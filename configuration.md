@@ -226,7 +226,7 @@ Off unless `GATEWAY_GUEST_PLAYBOOKS` is set. See [Guest sessions](guest-sessions
 
 ## Opt-in surfaces (v3.20.0+)
 
-All three are off by default; a gateway without them behaves as before. None
+All four are off by default; a gateway without them behaves as before. None
 is mounted in scoped-app mode. Note the two different flag parsers.
 
 | Var | Default | What |
@@ -236,6 +236,13 @@ is mounted in scoped-app mode. Note the two different flag parsers.
 | `GATEWAY_PUBLIC_DSL_TOTAL_PER_HOUR` | `12000` | All public DSL requests per hour, per gateway process (pod). |
 | `GATEWAY_MCP_PROXY` | unset (off) | Mounts the [MCP proxy](mcp-proxy) on `/noetl/mcp` (v3.21.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
 | `GATEWAY_AGENTS_PROXY` | unset (off) | Mounts the [agents proxy](agents-proxy) on `/noetl/agents/*` (v3.22.0). Enabled **only by the exact string `true`**. Unset: generic proxy (admins forwarded, authenticated non-admins 403; no/invalid token: 401 from the auth middleware). |
+| `GATEWAY_INSTANCE_PROXY` | unset (off) | Mounts the [instance proxy](instance-proxy) on eight `POST /api/instances/*` routes (v3.25.0). `on` / `true` / `1` enable; unset, empty, `off` / `false` / `0` disable; any other value is a startup error (trimmed, case-insensitive). |
+| `GATEWAY_INSTANCE_IP_PER_HOUR` | `3600` | Instance requests per client IP (IPv6: per /64) per rolling hour, per pod. `0` or non-numeric: startup error; empty: default. |
+| `GATEWAY_INSTANCE_TOTAL_PER_HOUR` | `60000` | Accepted instance requests per rolling hour, per pod. `0` or non-numeric: startup error; empty: default. |
+| `GATEWAY_INSTANCE_MAX_INFLIGHT` | `128` | Instance requests handled at once, all keys. Budget up to 12 MiB each. `0`, non-numeric or too large: startup error; empty: default. |
+| `GATEWAY_INSTANCE_IP_MAX_INFLIGHT` | `4` | Instance requests handled at once per key. `0`, non-numeric or above 2³²−1: startup error; empty: default. |
+
+The limits are parsed only when `GATEWAY_INSTANCE_PROXY` is on. With it on, a `GATEWAY_CLIENT_IP_HEADER` that is not a valid header name is also a startup error.
 
 ## Per-playbook limits for signed-in users (v3.19.0)
 
@@ -245,7 +252,7 @@ Off unless `GATEWAY_USER_PLAYBOOK_LIMITS` is set ([#63](https://github.com/noetl
 |---|---|---|
 | `GATEWAY_USER_PLAYBOOK_LIMITS` | unset (off) | `path=per_user/total,...`: how often one signed-in user, and all signed-in users together, may start each listed playbook per rolling hour, per gateway pod. Each path at most once; a malformed entry or a duplicate refuses to start. |
 
-- Checked in GraphQL `executePlaybook`, after authorization and next to the guest limits. A refusal is the guests' GraphQL error `Too many requests; try again later` with `extensions {code: "RATE_LIMITED", retryAfter}` (seconds); the start never reaches NoETL.
+- Checked in GraphQL `executePlaybook`, after authorization and after the guest limit check. A refusal is the guests' GraphQL error `Too many requests; try again later` with `extensions {code: "RATE_LIMITED", retryAfter}` (seconds); the start never reaches NoETL.
 - Signed-in, non-admin users only. Guests keep the guest limits; **admins are never limited**. Unlisted playbooks are not limited here.
 - Not applied on the [MCP proxy](mcp-proxy) or [agents proxy](agents-proxy) routes, which call only the guest run limits.
 - In memory per gateway pod, so N replicas allow up to N× each limit.
