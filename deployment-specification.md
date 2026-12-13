@@ -258,6 +258,7 @@ reacting** — silence since the last burst is positive evidence it reconnected.
 ## Related
 
 - [configuration](configuration) — every variable and what it does
+- [runtime contract endpoint](runtime-contract) — `GET /api/runtime/contract`, the machine-readable list of mounted routes and auth (v3.25.1, v3.26.0)
 - [deployment](deployment) — how to roll it
 - [architecture](architecture) · [sse-events](sse-events) · [subscriptions](subscriptions)
 - [noetl-server deployment specification](https://github.com/noetl/server/wiki/deployment-specification)

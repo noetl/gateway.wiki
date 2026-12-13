@@ -6,6 +6,8 @@
 **Surfaces**
 
 - [SSE events](sse-events)
+- [Execution events](execution-events)
+- [Runtime contract](runtime-contract)
 - [Push ingress](push-ingress)
 - [Guest sessions](guest-sessions)
 - [Auth providers](auth-providers)

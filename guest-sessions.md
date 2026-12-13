@@ -32,6 +32,7 @@ A guest is a `UserContext { user_id: 0, email: "", auth0_sub: None, roles: [], g
 | `executePlaybook` | Only `GATEWAY_GUEST_PLAYBOOKS`, kind `playbook`. Not the regular-user list. |
 | Identity | None. `bind_identity` refuses a non-null `uid`/`user_uid`; send `null` (an empty string counts as a claim). |
 | Proxy | `GET executions/{id}` and `POST executions/{id}/cancel` for its own executions (`ExecutionOwner.guest_id`); everything else 403/404. |
+| [Execution stream](execution-events) (v3.26.0) | `GET /events/executions/{execution_id}` for its own executions (`ExecutionOwner.guest_id`); another guest's or user's execution, or an unknown one, is 404. |
 | `rerunExecution`, `proxyRequest` | Refused (admin only). |
 
 ## Limits

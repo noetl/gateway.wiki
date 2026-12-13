@@ -50,6 +50,8 @@ databases itself.
 | [Guest sessions](guest-sessions) `POST /api/auth/guest` (opt-in, signed-out visitors, allowlisted playbooks, rate limits) | [`src/guest.rs`](https://github.com/noetl/gateway/blob/main/src/guest.rs) |
 | GraphQL `executePlaybook` | [`src/graphql/`](https://github.com/noetl/gateway/tree/main/src/graphql) |
 | SSE channel at `GET /events` | [`src/sse.rs`](https://github.com/noetl/gateway/blob/main/src/sse.rs), [`src/connection_hub.rs`](https://github.com/noetl/gateway/blob/main/src/connection_hub.rs) |
+| [Per-execution SSE stream](execution-events) `GET /events/executions/{execution_id}` (v3.26.0, ownership-checked, with step results) | [`src/execution_stream.rs`](https://github.com/noetl/gateway/blob/main/src/execution_stream.rs) |
+| [Runtime contract](runtime-contract) `GET /api/runtime/contract` (public; refreshed in v3.25.1) | [`src/runtime_contract.rs`](https://github.com/noetl/gateway/blob/main/src/runtime_contract.rs) |
 | `/api/internal/callback*` callback receiver | [`src/callbacks.rs`](https://github.com/noetl/gateway/blob/main/src/callbacks.rs) |
 | [Push ingress](push-ingress) `POST /ingress/{listener}` (webhook / Pub-Sub push: verify → forward) | [`src/ingress/`](https://github.com/noetl/gateway/tree/main/src/ingress) |
 | `playbook/state` NATS bridge + `FORWARDED_EVENT_TYPES` allowlist | [`src/playbook_state.rs`](https://github.com/noetl/gateway/blob/main/src/playbook_state.rs) |
@@ -85,7 +87,9 @@ For pushback discipline:
 | Page | What |
 |---|---|
 | [Architecture](architecture) | Module map, request flow, where the gateway fits in the NoETL stack. |
-| [SSE events](sse-events) | The `GET /events` channel, all SSE frame families and their schemas. |
+| [SSE events](sse-events) | The `GET /events` channel, all SSE frame families and their schemas, and the v3.26.0 `/events` changes. |
+| [Execution events](execution-events) | The ownership-checked `GET /events/executions/{execution_id}` stream (v3.26.0): auth, errors, frames, replay, limits, client example. |
+| [Runtime contract](runtime-contract) | `GET /api/runtime/contract`: fields, modes, route lists and drift-guard tests (v3.25.1, v3.26.0). |
 | [Guest sessions](guest-sessions) | Opt-in anonymous sessions for allowlisted public playbooks: token, rules, rate limits, prod config. |
 | [Public DSL routes](public-dsl) | Opt-in (`GATEWAY_PUBLIC_DSL`), unauthenticated, rate-limited read-only DSL knowledge-base routes under `/noetl/api/dsl/*`. |
 | [MCP proxy](mcp-proxy) | Opt-in (`GATEWAY_MCP_PROXY`) `/noetl/mcp` with per-user `tools/list` filtering, `tools/call` authorization and guest run limits. |
@@ -108,7 +112,28 @@ For pushback discipline:
 
 ## Releases
 
-Latest: **[v3.25.0](https://github.com/noetl/gateway/releases/tag/v3.25.0)**
+Latest: **[v3.26.0](https://github.com/noetl/gateway/releases/tag/v3.26.0)**
+(2026-12-12, 10:13 PM PT) — new ownership-checked per-execution SSE stream
+`GET /events/executions/{execution_id}` with step results, for the GUI run
+dialog's result panel ([#75](https://github.com/noetl/gateway/pull/75),
+[noetl/gui#15](https://github.com/noetl/gui/issues/15)). Also: the EHDB feed's
+numeric `execution_id` is now parsed, so feed-driven `playbook/state` on
+`/events` is delivered; a `/events` `client_id` is bound to its session;
+undelivered terminal/result messages are carried over on reconnect; `/events` connections are
+capped (429 + `Retry-After`); `contract_version` `2026-12-12`. See
+[Execution events](execution-events) and
+[SSE events](sse-events#changes-in-v3260).
+
+Earlier: **[v3.25.1](https://github.com/noetl/gateway/releases/tag/v3.25.1)**
+(2026-12-11, 10:49 PM PT) — `GET /api/runtime/contract` refreshed to match the
+mounted routes, methods and auth modes (mode, surfaces, unconfigured routes,
+session cookie, `/noetl/*` authorization, direct API mapping; `contract_version`
+`2026-12-11`), with drift-guard tests
+([#74](https://github.com/noetl/gateway/pull/74),
+[#5](https://github.com/noetl/gateway/issues/5)). See
+[Runtime contract](runtime-contract).
+
+Earlier: **[v3.25.0](https://github.com/noetl/gateway/releases/tag/v3.25.0)**
 (2026-12-10, 10:38 AM PT) — public passthrough of eight `POST /api/instances/*`
 routes for NoETL instances outside the cluster, behind `GATEWAY_INSTANCE_PROXY`
 (off by default), with per-IP and total hourly limits, in-flight caps, a 2 MiB /

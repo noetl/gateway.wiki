@@ -140,6 +140,8 @@ The endpoint sits OUTSIDE the `/noetl/*` proxy catchall and OUTSIDE the auth mid
 | `NOETL_KV_SESSION_TTL_SECS` | `300` | Session cache TTL (was `NATS_SESSION_CACHE_TTL_SECS`). |
 | `NOETL_KV_REQUEST_BUCKET` | `requests` | Logical bucket for the request store (was `NATS_REQUEST_BUCKET`). |
 | `NOETL_KV_REQUEST_TTL_SECS` | `1800` | Request TTL (was `NATS_REQUEST_TTL_SECS`). |
+| `NOETL_KV_EXECUTION_OWNER_BUCKET` | `execution_owners` | Logical bucket recording which user (by `user_id`) or guest session (by guest id) started each execution; used by the owner-only proxy routes and the [execution stream](execution-events). |
+| `NOETL_KV_EXECUTION_OWNER_TTL_SECS` | `86400` | How long an execution-owner record lives. |
 | `NOETL_KV_CALLBACK_ID_PREFIX` | `noetl.callbacks` | The in-process callback registry's id namespace. No longer a subject — nothing subscribes. |
 
 The two stores fail **differently on purpose**. The request store's `put`
@@ -267,8 +269,10 @@ GATEWAY_USER_PLAYBOOK_LIMITS=shastaranch/chats/inbox=40/1200,shastaranch/chats/m
 
 | Var | Default | What |
 |---|---|---|
-| `GATEWAY_HEARTBEAT_INTERVAL_SECS` | `15` | How often `ping` frames are sent over `/events`. |
+| `GATEWAY_HEARTBEAT_INTERVAL_SECS` | `30` | How often `ping` frames are sent over `/events` and the [per-execution stream](execution-events). The code default is 30 s (`TransportConfig::default`). Separately, `/events` sends an SSE comment keep-alive (`: ping`) every 15 s, hard-coded. |
 | `GATEWAY_CONNECTION_TIMEOUT_SECS` | `300` | Idle timeout for an SSE connection. |
+
+The per-execution stream [`GET /events/executions/{execution_id}`](execution-events) (v3.26.0) sends `ping` on the same `GATEWAY_HEARTBEAT_INTERVAL_SECS` interval. Its other limits (8 streams per session and 1024 per pod, 30 min lifetime, 64 KiB `result`, 2 KiB `error`, 64 MiB queued bytes per pod) and the `/events` connection caps (16 per session, 4096 per pod) are compile-time constants, not configuration. Ownership of an execution is kept for `NOETL_KV_EXECUTION_OWNER_TTL_SECS` (default 86400).
 
 ## Production overrides (typical)
 

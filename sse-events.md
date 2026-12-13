@@ -131,7 +131,7 @@ of the SSE connection; pass it back in the URL on reconnect.
 
 Keeps intermediaries (Cloudflare Tunnel, browsers) from
 dropping the idle connection. Interval is configurable via
-`GATEWAY_HEARTBEAT_INTERVAL_SECS` (default 15s, see
+`GATEWAY_HEARTBEAT_INTERVAL_SECS` (default 30s, see
 [Configuration](configuration)).
 
 ### `playbook/result`
@@ -215,10 +215,82 @@ unit tests and exercised end-to-end against a mock SSE client
 in the v2.11.0 PR. SPA-side coverage lives in
 [`src/api/noetlClient.test.ts`](https://github.com/noetl/travel/blob/main/src/api/noetlClient.test.ts).
 
+## Changes in v3.26.0
+
+[#75](https://github.com/noetl/gateway/pull/75) added the separate
+[per-execution stream](execution-events)
+`GET /events/executions/{execution_id}` and changed `/events` as follows.
+The `/events` frame payloads are unchanged.
+
+- **Numeric `execution_id` from the feed.** The server's feed emits
+  `execution_id` as a JSON integer. The gateway's message builder only read
+  strings, so every real feed event was dropped and feed-driven
+  `playbook/state` on `/events` never fired. `execution_id` / `executionId`
+  now accept an integer or a non-blank string (the generic `id` fallback stays
+  string-only), and the step name is also read from `node_name`. The legacy
+  frame still carries only `execution_id`, `event_type`, `step_name`,
+  `status`, `at`. Side effect: `/events` clients can now receive a second
+  terminal frame for an execution (from the feed, in addition to the
+  callback's synthetic one).
+- **Feed delivery off the feed loop.** Legacy delivery runs in its own task
+  behind a bounded queue (256 messages) that holds only the compact client
+  message, and only while this pod has `/events` clients. When the queue is
+  full, non-terminal messages are dropped; terminal
+  (`playbook.completed` / `playbook.failed`) messages are held (latest per
+  execution, up to 4096 executions). The delivery task delivers the held
+  terminals directly, without going through the queue, after each queued
+  message and whenever it is woken (on a held terminal, or at least every
+  second), so a held terminal can be delivered while the queue is still full
+  and can arrive ahead of older non-terminal messages still in the queue.
+- **`client_id` bound to its session.** A requested `client_id` is reused only
+  if it is not held by a live connection of another session, and has no
+  unexpired carried-over messages from another session. Otherwise the gateway
+  assigns a fresh `client_id`, which the init frame returns in
+  `result.clientId`; clients should always store the `clientId` from init.
+  Callbacks, progress and feed events for a pending request go only to a
+  connection of the session that made the request (a request record with no
+  stored session, from before sessions were recorded, skips this check), and
+  the init frame's `pendingRequests` lists only that session's requests.
+- **Ordered delivery and carry-over on reconnect.** Each connection has a
+  bounded channel (256 messages). Init is sent first; messages carried over
+  from the same session's previous connection with the same `client_id`, then
+  anything sent since, follow in order. When a connection ends, its
+  undelivered *undroppable* messages (terminal `playbook/state`,
+  `playbook/result`, responses) are kept for up to 10 minutes (at most 1024
+  client ids) and delivered after init when the same session reconnects with
+  the same `client_id`. Droppable messages (`ping`, `playbook/progress`,
+  non-terminal `playbook/state`) are not carried over. A newer connection with
+  the same `client_id` (same session) ends the older one and takes over its
+  undelivered messages.
+- **Slow clients.** When the 256-message channel is full, undroppable
+  messages are held per connection, and still reported delivered, while the
+  connection's undelivered messages (queued plus held) number fewer than
+  256 + 16. The next undroppable message is still kept, in order, but is
+  reported not delivered (a callback keeps its request), and the connection
+  is told to end so the client reconnects and receives the carried-over
+  messages. The connection is not ended while its backlog is carried-over
+  messages from its previous connection that it is still reading. Up to 16
+  such extra messages are kept past the accepted ones; beyond that, an
+  undroppable message is not kept and is lost for that client. The channel
+  and held queues are bounded by message count, not bytes.
+- **Callback ordering.** A callback's synthetic terminal `playbook/state` and
+  its `playbook/result` are delivered as one ordered pair to one connection of
+  the requesting session; the callback counts as delivered only if both were,
+  otherwise it answers 202 and keeps the request for a retry or reconnect.
+- **Connection caps.** At most 16 concurrent `/events` connections per session
+  token and 4096 per pod. Over a cap, `/events` answers HTTP `429` with
+  `Retry-After: 5` and `{"error": "too many /events connections for this
+  session (max 16)"}` (or `... this pod (max 4096)`) before opening a stream.
+  A browser `EventSource` treats a non-200 response as a fatal failure and
+  does **not** reconnect, so clients should handle the error and retry
+  themselves (or fall back to polling).
+
 ## Related
 
 - [Architecture](architecture) — how the SSE channel fits the
   module map.
+- [Execution events](execution-events) — the per-execution stream
+  `GET /events/executions/{execution_id}` (v3.26.0).
 - [Subscriptions](subscriptions) — the Firestore subscription
   subsystem (removed in v2.12.0; historical reference).
 - Consumer reference:
